@@ -1,5 +1,17 @@
 import { getDefaultLocaleForLang } from "./i18n/index.js";
 
+const HTML_ESCAPE_MAP = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+export function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
+}
+
 const symbolCache = new Map();
 
 export function getCurrencySymbol(currency = "USD", locale = "en-US") {

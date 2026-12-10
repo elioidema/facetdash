@@ -1,8 +1,15 @@
 import { html, useEffect, useRef } from "../../vendor/htm-preact.mjs";
-import { formatValue } from "../metrics.js";
+import { formatValue, escapeHtml } from "../metrics.js";
 import { PencilIcon } from "./Icons.js";
 
 const PALETTE = ["#2563eb", "#0ea5e9", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#64748b"];
+
+export function formatPieTooltip(p, format, formatOpts) {
+  const safeName = escapeHtml(p?.name ?? "");
+  const safeVal = escapeHtml(formatValue(p?.value, format, formatOpts));
+  const safePct = escapeHtml(p?.percent ?? 0);
+  return `${safeName}: <b>${safeVal}</b> (${safePct}%)`;
+}
 
 export function ChartCard({ chart, formatOpts, t, onBucketClick, onEditYaml }) {
   const containerRef = useRef(null);
@@ -41,7 +48,7 @@ export function ChartCard({ chart, formatOpts, t, onBucketClick, onEditYaml }) {
         color: PALETTE,
         tooltip: {
           trigger: "item",
-          formatter: (p) => `${p.name}: <b>${formatValue(p.value, primaryMetric.format, formatOpts)}</b> (${p.percent}%)`,
+          formatter: (p) => formatPieTooltip(p, primaryMetric.format, formatOpts),
         },
         legend: { bottom: 0, textStyle: { fontSize: 11 } },
         series: [

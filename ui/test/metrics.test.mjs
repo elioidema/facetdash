@@ -6,7 +6,9 @@ import {
   formatValue,
   parseDerivedExpr,
   evalDerived,
+  escapeHtml,
 } from "../js/metrics.js";
+import { formatPieTooltip } from "../js/components/ChartCard.js";
 
 test("getFormatOptions resolves dashboard > engineConfig > USD precedence", () => {
   assert.deepEqual(getFormatOptions({}, {}), { currency: "USD", locale: "en-US", currencySymbol: "$" });
@@ -49,4 +51,20 @@ test("parseDerivedExpr and evalDerived evaluate binary ratio expressions safely"
   assert.equal(evalDerived(parseDerivedExpr("a - b"), 10, 5), 5);
   assert.equal(evalDerived(parseDerivedExpr("a * b"), 10, 5), 50);
   assert.equal(parseDerivedExpr("invalid_single_term"), null);
+});
+
+test("escapeHtml and formatPieTooltip neutralize XSS payloads in untrusted facet values", () => {
+  assert.equal(
+    escapeHtml(`<img src=x onerror="alert('xss')">&`),
+    `&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;&amp;`
+  );
+  const eur = getFormatOptions({ currency: "EUR", locale: "en-US" });
+  const tip = formatPieTooltip(
+    { name: `<script>alert(1)</script>`, value: 1250, percent: 42.5 },
+    "currency",
+    eur
+  );
+  assert.ok(!tip.includes("<script>"), "Tooltip must never contain raw <script> tags");
+  assert.ok(tip.startsWith("&lt;script&gt;alert(1)&lt;/script&gt;: <b>"));
+  assert.ok(tip.includes("(42.5%)"));
 });

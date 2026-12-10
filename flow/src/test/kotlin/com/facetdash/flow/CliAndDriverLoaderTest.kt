@@ -240,6 +240,83 @@ class CliAndDriverLoaderTest {
         assertFailsWith<IllegalArgumentException> {
             JdbcDriverLoader.openConnection(emptyFlowDir, JdbcConfig(url = "   ", query = "SELECT 1"))
         }
+
+        // 7. JDBC URL credential redaction masks embedded passwords, tokens, and userinfo credentials
+        assertEquals(
+            "jdbc:postgresql://alice:***@db.internal:5432/sales?sslmode=require&password=***&token=***",
+            JdbcDriverLoader.redactJdbcUrl(
+                "jdbc:postgresql://alice:s3cr3t@db.internal:5432/sales?sslmode=require&password=topsecret&token=abc123"
+            )
+        )
+        assertEquals(
+            "jdbc:sqlserver://host:1433;databaseName=bi;pwd=***;encrypt=true",
+            JdbcDriverLoader.redactJdbcUrl(
+                "jdbc:sqlserver://host:1433;databaseName=bi;pwd=myPass!;encrypt=true"
+            )
+        )
+        assertEquals(
+            "jdbc:h2:file:/tmp/music_store;MODE=PostgreSQL",
+            JdbcDriverLoader.redactJdbcUrl("jdbc:h2:file:/tmp/music_store;MODE=PostgreSQL")
+        )
+    }
+
+    @Test
+    fun `SolrHttpClient sends BasicAuth headers when configured and security_json_example binds core-status to null collection`(@TempDir tmp: Path) {
+        val seenAuthHeaders = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr") { ex ->
+            val auth = ex.requestHeaders.getFirst("Authorization") ?: ""
+            seenAuthHeaders.add(auth)
+            ex.requestBody.readBytes()
+            val expected = "Basic " + java.util.Base64.getEncoder().encodeToString("admin:s3cr3t".toByteArray(StandardCharsets.UTF_8))
+            if (auth != expected) {
+                ex.sendResponseHeaders(401, -1)
+                ex.close()
+                return@createContext
+            }
+            val body = """{"responseHeader":{"status":0},"status":{"auth_core":{"name":"auth_core","index":{"numDocs":1,"sizeInBytes":512,"segmentCount":1}}},"response":{"numFound":1,"docs":[]}}"""
+            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+            ex.responseHeaders.add("Content-Type", "application/json; charset=UTF-8")
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}/solr"
+            // Without credentials -> 401 -> isAlive() is false
+            assertEquals(false, SolrHttpClient(baseUrl).isAlive())
+
+            // With BasicAuth credentials -> all GET and POST endpoints succeed
+            val authed = SolrHttpClient(baseUrl, "admin", "s3cr3t")
+            assertTrue(authed.isAlive())
+            assertNotNull(authed.getCoreInfo("auth_core"))
+            authed.postJsonBatch("auth_core", "[{\"id\":\"1\"}]".toByteArray(StandardCharsets.UTF_8))
+            authed.commit("auth_core")
+            authed.query("auth_core", "{\"query\":\"*:*\"}")
+
+            // CLI --solr-user / --solr-pass wiring
+            val projectsDir = tmp.resolve("projects")
+            Files.createDirectories(projectsDir)
+            assertEquals(0, runCli(arrayOf("init", "auth_core", "--projects-dir=$projectsDir")))
+            assertEquals(
+                0,
+                runCli(arrayOf("stats", "auth_core", "--projects-dir=$projectsDir", "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t"))
+            )
+            assertTrue(seenAuthHeaders.any { it.startsWith("Basic ") })
+        } finally {
+            server.stop(0)
+        }
+
+        // Verify shipped security.json.example sets "collection": null on core-status for Solr 9.11
+        val secFile = java.nio.file.Paths.get("../solr-config/runtime/security.json.example").toAbsolutePath().normalize()
+        if (Files.isRegularFile(secFile)) {
+            val tree = com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(secFile, StandardCharsets.UTF_8))
+            val perms = tree.path("authorization").path("permissions")
+            val coreStatus = perms.firstOrNull { it.path("name").asText() == "core-status" }
+            assertNotNull(coreStatus, "security.json.example should define core-status permission")
+            assertTrue(coreStatus.has("collection") && coreStatus.get("collection").isNull, "core-status must explicitly set \"collection\": null for Solr 9.11")
+        }
     }
 
     private fun buildFakeJdbcDriverJar(jarPath: Path, workDir: Path): Path {

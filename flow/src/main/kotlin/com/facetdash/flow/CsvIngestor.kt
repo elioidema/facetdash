@@ -271,7 +271,8 @@ class CsvIngestor(
                     String.format(
                         Locale.US,
                         "   URL: %s | FetchSize: %d | Mode: %s%s",
-                        JdbcDriverLoader.resolveJdbcUrl(flowDir, config.jdbc.url), config.jdbc.fetchSize, mode, wmInfo
+                        JdbcDriverLoader.redactJdbcUrl(JdbcDriverLoader.resolveJdbcUrl(flowDir, config.jdbc.url)),
+                        config.jdbc.fetchSize, mode, wmInfo
                     )
                 )
             }

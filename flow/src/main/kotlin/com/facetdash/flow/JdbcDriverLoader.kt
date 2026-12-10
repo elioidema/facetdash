@@ -65,6 +65,16 @@ object JdbcDriverLoader {
         return jars.toList()
     }
 
+    private val sensitiveParamRegex = Regex(
+        """(?i)((?:^|[?&;])(?:password|passwd|pwd|pass|secret|token|access_token|apikey|api_key)=)([^&;]+)""",
+    )
+    private val userInfoCredRegex = Regex("""(://[^/:@\s]+:)([^@\s]+)(@)""")
+
+    internal fun redactJdbcUrl(url: String): String {
+        val noUserInfo = userInfoCredRegex.replace(url, "$1***$3")
+        return sensitiveParamRegex.replace(noUserInfo, "$1***")
+    }
+
     internal fun resolveJdbcUrl(flowDir: Path, rawUrl: String?): String {
         val envResolved = EnvInterpolator.resolve(rawUrl)?.trim()
             ?: error("jdbc.url is required")
@@ -93,7 +103,7 @@ object JdbcDriverLoader {
                     val clazz = loader.loadClass(cfg.driver.trim())
                     val drv = clazz.getDeclaredConstructor().newInstance() as Driver
                     val conn = drv.connect(url, props)
-                        ?: error("JDBC driver '${cfg.driver}' rejected URL '$url'")
+                        ?: error("JDBC driver '${cfg.driver}' rejected URL '${redactJdbcUrl(url)}'")
                     return OpenedConnection(conn, loader)
                 }
 
@@ -111,7 +121,7 @@ object JdbcDriverLoader {
                 val clazz = Class.forName(cfg.driver.trim())
                 val drv = clazz.getDeclaredConstructor().newInstance() as Driver
                 val conn = drv.connect(url, props)
-                    ?: error("JDBC driver '${cfg.driver}' rejected URL '$url'")
+                    ?: error("JDBC driver '${cfg.driver}' rejected URL '${redactJdbcUrl(url)}'")
                 return OpenedConnection(conn, loader)
             }
 
@@ -120,7 +130,7 @@ object JdbcDriverLoader {
         } catch (t: Throwable) {
             runCatching { loader?.close() }
             throw RuntimeException(
-                "Failed to open JDBC connection to '$url' (scanned ${driverJars.size} external driver JAR(s)): ${t.message}",
+                "Failed to open JDBC connection to '${redactJdbcUrl(url)}' (scanned ${driverJars.size} external driver JAR(s)): ${t.message}",
                 t
             )
         }

@@ -1,5 +1,5 @@
 {
-  "_comment": "Optional read-only browser security template. Rename to security.json in engine/runtime/ and replace the bcrypt/SHA-256 admin credential to allow anonymous read-only /query + core listing while requiring auth for /update and admin mutations.",
+  "_comment": "Optional read-only browser security template. Rename to security.json in engine/runtime/ and replace the salted SHA-256 admin credential to allow anonymous read-only /query + core listing while requiring BasicAuth (FACETDASH_SOLR_USER/FACETDASH_SOLR_PASS or --solr-user/--solr-pass) for /update and admin mutations.",
   "authentication": {
     "blockUnknown": false,
     "class": "solr.BasicAuthPlugin",
@@ -11,7 +11,7 @@
     "class": "solr.RuleBasedAuthorizationPlugin",
     "permissions": [
       { "name": "read",          "role": null },
-      { "name": "core-status",   "path": "/admin/cores", "params": { "action": ["STATUS"] }, "role": null },
+      { "name": "core-status",   "collection": null, "path": "/admin/cores", "params": { "action": ["STATUS"] }, "role": null },
       { "name": "update",        "role": "admin" },
       { "name": "core-admin-edit", "role": "admin" },
       { "name": "security-edit", "role": "admin" },

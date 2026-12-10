@@ -72,6 +72,9 @@ private fun executeCli(args: Array<String>): Int {
     val solrUrl = options["solr"]
         ?: System.getenv("FACETDASH_SOLR_URL")
         ?: "http://localhost:8080/solr"
+    val solrUser = options["solr-user"] ?: System.getenv("FACETDASH_SOLR_USER")
+    val solrPass = options["solr-pass"] ?: System.getenv("FACETDASH_SOLR_PASS")
+    fun openSolrClient() = SolrHttpClient(solrUrl, solrUser, solrPass)
 
     when (command) {
         "init" -> {
@@ -116,14 +119,14 @@ private fun executeCli(args: Array<String>): Int {
         }
         "stats" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow stats <project-name>")
-            val solr = SolrHttpClient(solrUrl)
+            val solr = openSolrClient()
             if (!solr.isAlive()) fail("Cannot reach Solr at $solrUrl. Start the engine first.")
             ProjectValidator.printStats(project, projectsDir.resolve(project), solr)
         }
         "optimize" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow optimize <project-name> [--segments 4]")
             val segments = options["segments"]?.toIntOrNull() ?: 4
-            val solr = SolrHttpClient(solrUrl)
+            val solr = openSolrClient()
             if (!solr.isAlive()) fail("Cannot reach Solr at $solrUrl. Start the engine first.")
             val before = solr.getCoreInfo(project) ?: fail("Core '$project' is not loaded in Solr.")
             println("== Optimizing '$project' (${before.segmentCount} segments -> max $segments segments) ==")
@@ -136,7 +139,7 @@ private fun executeCli(args: Array<String>): Int {
         "run" -> {
             val project = positional.firstOrNull()
                 ?: fail("Usage: flow run <project-name> [--file <name.yaml>] [--stdin] [--stream] [--flush-ms N] [--flush-batch N] [--max-events N]")
-            val solr = SolrHttpClient(solrUrl)
+            val solr = openSolrClient()
             if (!solr.isAlive()) {
                 fail("Cannot reach Solr at $solrUrl. Start the engine first via engine/bin/start.cmd (or start.sh).")
             }
@@ -152,7 +155,7 @@ private fun executeCli(args: Array<String>): Int {
         }
         "reload" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow reload <project-name>")
-            val solr = SolrHttpClient(solrUrl)
+            val solr = openSolrClient()
             if (!solr.isAlive()) {
                 fail("Cannot reach Solr at $solrUrl. Start the engine first via engine/bin/start.cmd (or start.sh).")
             }
@@ -161,7 +164,7 @@ private fun executeCli(args: Array<String>): Int {
         "bench" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow bench <project-name> [--iterations 25]")
             val iterations = options["iterations"]?.toIntOrNull() ?: 25
-            val solr = SolrHttpClient(solrUrl)
+            val solr = openSolrClient()
             if (!solr.isAlive()) {
                 fail("Cannot reach Solr at $solrUrl. Start the engine first via engine/bin/start.cmd (or start.sh).")
             }
@@ -337,6 +340,8 @@ private fun printUsage() {
         Global options:
           --projects-dir <path>               Path to projects/ folder (default: ../projects)
           --solr <url>                        Solr base URL (default: http://localhost:8080/solr)
+          --solr-user <user>                  Optional Solr BasicAuth username (or env FACETDASH_SOLR_USER)
+          --solr-pass <pass>                  Optional Solr BasicAuth password (or env FACETDASH_SOLR_PASS)
           --help, -h                          Show this help text
 
         Examples:

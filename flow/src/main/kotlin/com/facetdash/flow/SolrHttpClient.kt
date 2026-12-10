@@ -12,6 +12,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.time.Duration
+import java.util.Base64
 
 data class CoreInfo(
     val name: String,
@@ -25,19 +26,30 @@ data class CoreInfo(
 )
 
 class SolrHttpClient(
-    baseUrl: String
+    baseUrl: String,
+    basicAuthUser: String? = null,
+    basicAuthPassword: String? = null
 ) {
     private val solrUrl = baseUrl.trimEnd('/')
     private val mapper = ObjectMapper()
+    private val authHeader: String? = basicAuthUser?.takeIf { it.isNotBlank() }?.let { user ->
+        val raw = "$user:${basicAuthPassword.orEmpty()}"
+        "Basic " + Base64.getEncoder().encodeToString(raw.toByteArray(StandardCharsets.UTF_8))
+    }
     private val client: HttpClient = HttpClient.newBuilder()
         .version(HttpClient.Version.HTTP_1_1)
         .connectTimeout(Duration.ofSeconds(10))
         .build()
 
+    private fun HttpRequest.Builder.withAuth(): HttpRequest.Builder = apply {
+        if (authHeader != null) header("Authorization", authHeader)
+    }
+
     fun isAlive(): Boolean {
         return try {
             val req = HttpRequest.newBuilder()
                 .uri(URI.create("$solrUrl/admin/cores?action=STATUS&wt=json"))
+                .withAuth()
                 .timeout(Duration.ofSeconds(5))
                 .GET()
                 .build()
@@ -127,6 +139,7 @@ class SolrHttpClient(
         val qs = if (commit) "?commit=true" else "?commit=false"
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/update$qs"))
+            .withAuth()
             .header("Content-Type", "application/json; charset=UTF-8")
             .timeout(Duration.ofMinutes(2))
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
@@ -141,6 +154,7 @@ class SolrHttpClient(
         val qs = if (softCommit) "?softCommit=true" else ""
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/update/json/docs$qs"))
+            .withAuth()
             .header("Content-Type", "application/json; charset=UTF-8")
             .timeout(Duration.ofMinutes(5))
             .POST(HttpRequest.BodyPublishers.ofByteArray(jsonPayload))
@@ -154,6 +168,7 @@ class SolrHttpClient(
     fun commit(coreName: String) {
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/update?commit=true&waitSearcher=true&wt=json"))
+            .withAuth()
             .header("Content-Type", "application/json; charset=UTF-8")
             .timeout(Duration.ofMinutes(5))
             .POST(HttpRequest.BodyPublishers.ofString("{}"))
@@ -167,6 +182,7 @@ class SolrHttpClient(
     fun optimize(coreName: String, maxSegments: Int) {
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/update?optimize=true&maxSegments=$maxSegments&waitSearcher=true&wt=json"))
+            .withAuth()
             .header("Content-Type", "application/json; charset=UTF-8")
             .timeout(Duration.ofMinutes(15))
             .POST(HttpRequest.BodyPublishers.ofString("{}"))
@@ -181,6 +197,7 @@ class SolrHttpClient(
         val startNs = System.nanoTime()
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/query"))
+            .withAuth()
             .header("Content-Type", "application/json; charset=UTF-8")
             .timeout(Duration.ofMinutes(2))
             .POST(HttpRequest.BodyPublishers.ofString(jsonQuery))
@@ -196,6 +213,7 @@ class SolrHttpClient(
     private fun sendGet(url: String): HttpResponse<String> {
         val req = HttpRequest.newBuilder()
             .uri(URI.create(url))
+            .withAuth()
             .timeout(Duration.ofSeconds(60))
             .GET()
             .build()

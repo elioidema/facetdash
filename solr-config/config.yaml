@@ -4,3 +4,4 @@ projects_dir: ../projects
 currency: USD
 # language: en   # UI language: en, nl
 # locale: en-US
+expose_flow_yaml: false   # Set true (and enable Rule 2 in projects-jetty-context.xml) ONLY on trusted localhost setups

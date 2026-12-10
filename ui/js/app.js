@@ -197,21 +197,26 @@ function App() {
     let cancelled = false;
     setError(null);
     setFlowError(null);
-    listFlowFiles(project)
-      .then((files) => {
-        if (cancelled) return;
-        setFlowFiles(files);
-        const primaryFlow = files.includes("flow.yaml") ? "flow.yaml" : files[0];
-        return loadFlowYaml(project, primaryFlow).then((txt) => {
-          if (!cancelled) setFlowYamlText(txt);
+    if (engineConfig?.expose_flow_yaml === true) {
+      listFlowFiles(project)
+        .then((files) => {
+          if (cancelled) return;
+          setFlowFiles(files);
+          const primaryFlow = files.includes("flow.yaml") ? "flow.yaml" : files[0];
+          return loadFlowYaml(project, primaryFlow).then((txt) => {
+            if (!cancelled) setFlowYamlText(txt);
+          });
+        })
+        .catch((e) => {
+          if (!cancelled) {
+            setFlowYamlText("");
+            setFlowError(e.message);
+          }
         });
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setFlowYamlText("");
-          setFlowError(e.message);
-        }
-      });
+    } else {
+      setFlowFiles([]);
+      setFlowYamlText("");
+    }
     listSchemaFields(project)
       .then((fields) => {
         if (cancelled) return;
@@ -238,7 +243,7 @@ function App() {
       .catch((e) => { if (!cancelled) setError(e.message); });
 
     return () => { cancelled = true; };
-  }, [project]);
+  }, [project, engineConfig?.expose_flow_yaml]);
 
   // 3. Load dashboard YAML/JSON when selected
   useEffect(() => {
@@ -942,7 +947,7 @@ function App() {
                     ${isDirty && html`<span class="menu-badge-dirty">${t("topbar.unsaved")}</span>`}
                   </button>
                 `}
-                ${project && flowFiles.map((fName) => html`
+                ${project && engineConfig?.expose_flow_yaml === true && flowFiles.map((fName) => html`
                   <button
                     key=${fName}
                     type="button"

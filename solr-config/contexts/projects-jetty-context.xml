@@ -16,17 +16,23 @@
           </New>
         </Arg>
       </Call>
-      <!-- Rule 2: Allow read-only access to top-level /projects/<project>/flow/*.yaml (mapping & hierarchies only; keeps sources/ and drivers/ private) -->
+      <!--
+        Optional Rule 2 (DISABLED BY DEFAULT for security):
+        Uncomment ONLY on trusted single-user localhost setups if you want to view top-level flow/*.yaml
+        in the browser YAML drawer (also set `expose_flow_yaml: true` in engine/config.yaml).
+        Keep disabled on shared networks so JDBC URLs, hostnames, SQL queries, and command arguments
+        are never served unauthenticated over HTTP.
       <Call name="addRule">
         <Arg>
           <New class="org.eclipse.jetty.rewrite.handler.RewriteRegexRule">
-            <Set name="regex">^(/projects)?/[^/]+/flow(/[^/]+\.ya?ml|/)?$</Set>
+            <Set name="regex">^(/projects)?/[^/]+/flow/[^/]+\.ya?ml$</Set>
             <Set name="replacement">$0</Set>
             <Set name="terminating">true</Set>
           </New>
         </Arg>
       </Call>
-      <!-- Rule 3: Block everything else (data/, flow/sources/, scripts, etc.) -->
+      -->
+      <!-- Rule 3: Block everything else (data/, flow/, flow/sources/, flow/drivers/, scripts, etc.) -->
       <Call name="addRule">
         <Arg>
           <New class="org.eclipse.jetty.rewrite.handler.ResponsePatternRule">

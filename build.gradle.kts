@@ -1,5 +1,7 @@
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 plugins {
     kotlin("jvm") version "2.1.20" apply false
@@ -8,10 +10,28 @@ plugins {
 
 val solrVersion = "9.11.0"
 val solrArchiveName = "solr-$solrVersion-slim.tgz"
-val solrDownloadUrl = "https://dlcdn.apache.org/solr/solr/$solrVersion/$solrArchiveName"
+val solrArchiveSha512 =
+    "a8b51207c898a2c59fbcde70ad5ba5cf48582d4c7bf44a0e3dbfc4cbfe70483a29b9246b1842ad0253484f663e27eef11757abd6f8fd264517bd7cbed70b3621"
+val solrDownloadUrls = listOf(
+    "https://dlcdn.apache.org/solr/solr/$solrVersion/$solrArchiveName",
+    "https://archive.apache.org/dist/solr/solr/$solrVersion/$solrArchiveName"
+)
 val cacheDir = layout.projectDirectory.dir(".cache")
 val solrArchiveFile = cacheDir.file(solrArchiveName)
 val distRoot = layout.buildDirectory.dir("dist/facetdash")
+
+fun sha512Hex(file: java.io.File): String {
+    val md = MessageDigest.getInstance("SHA-512")
+    file.inputStream().use { input ->
+        val buf = ByteArray(65536)
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            md.update(buf, 0, n)
+        }
+    }
+    return md.digest().joinToString("") { "%02x".format(it) }
+}
 
 allprojects {
     group = "com.facetdash"
@@ -24,17 +44,41 @@ allprojects {
 
 val downloadSolr by tasks.registering {
     group = "distribution"
-    description = "Downloads Apache Solr $solrVersion slim into .cache/ if not already present."
+    description = "Downloads and SHA-512 verifies Apache Solr $solrVersion slim into .cache/ if not already present."
     outputs.file(solrArchiveFile)
     doLast {
         val target = solrArchiveFile.asFile
-        if (!target.exists()) {
-            target.parentFile.mkdirs()
-            logger.lifecycle("Downloading $solrDownloadUrl -> ${target.absolutePath}")
-            URI(solrDownloadUrl).toURL().openStream().use { input ->
-                Files.copy(input, target.toPath())
+        if (target.exists()) {
+            val actual = sha512Hex(target)
+            if (actual.equals(solrArchiveSha512, ignoreCase = true)) {
+                return@doLast
+            }
+            logger.warn("Cached ${target.name} failed SHA-512 check (got $actual); re-downloading.")
+            target.delete()
+        }
+        target.parentFile.mkdirs()
+        val tempFile = target.parentFile.resolve("${target.name}.part")
+        var lastError: Throwable? = null
+        for (url in solrDownloadUrls) {
+            try {
+                logger.lifecycle("Downloading $url -> ${target.absolutePath}")
+                URI(url).toURL().openStream().use { input ->
+                    Files.copy(input, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+                val actual = sha512Hex(tempFile)
+                if (!actual.equals(solrArchiveSha512, ignoreCase = true)) {
+                    tempFile.delete()
+                    error("SHA-512 mismatch for $url: expected $solrArchiveSha512, got $actual")
+                }
+                Files.move(tempFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                return@doLast
+            } catch (t: Throwable) {
+                tempFile.delete()
+                lastError = t
+                logger.warn("Download attempt failed for $url: ${t.message}")
             }
         }
+        throw GradleException("Failed to download and verify $solrArchiveName from all mirrors", lastError)
     }
 }
 

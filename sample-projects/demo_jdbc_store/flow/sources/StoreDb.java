@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.Driver;
@@ -36,6 +37,8 @@ import java.util.SplittableRandom;
 public class StoreDb {
     private static final String H2_VERSION = "2.3.232";
     private static final String H2_JAR_NAME = "h2-" + H2_VERSION + ".jar";
+    private static final String H2_JAR_SHA256 =
+        "8dae62d22db8982c3dcb3826edb9c727c5d302063a67eef7d63d82de401f07d3";
     private static final String H2_MAVEN_URL =
         "https://repo1.maven.org/maven2/com/h2database/h2/" + H2_VERSION + "/" + H2_JAR_NAME;
 
@@ -155,6 +158,7 @@ public class StoreDb {
             if (existing.isPresent()) return existing.get();
         }
         Path target = driversDir.resolve(H2_JAR_NAME);
+        Path tempFile = driversDir.resolve(H2_JAR_NAME + ".part");
         System.out.println("Downloading H2 JDBC driver -> " + target);
         HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
@@ -166,9 +170,29 @@ public class StoreDb {
             throw new IllegalStateException("Failed to download H2 driver (HTTP " + resp.statusCode() + ") from " + H2_MAVEN_URL);
         }
         try (InputStream in = resp.body()) {
-            Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+            Files.copy(in, tempFile, StandardCopyOption.REPLACE_EXISTING);
         }
+        String actualSha256 = sha256Hex(tempFile);
+        if (!H2_JAR_SHA256.equalsIgnoreCase(actualSha256)) {
+            Files.deleteIfExists(tempFile);
+            throw new SecurityException(
+                "SHA-256 verification failed for " + H2_JAR_NAME + ": expected " + H2_JAR_SHA256 + ", got " + actualSha256
+            );
+        }
+        Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
         return target;
+    }
+
+    private static String sha256Hex(Path file) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = Files.newInputStream(file)) {
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        }
+        StringBuilder sb = new StringBuilder(64);
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
     }
 
     private static void initDatabase(Connection conn, int targetLines) throws Exception {

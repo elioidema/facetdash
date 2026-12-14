@@ -420,4 +420,101 @@ class FlowModulesUnitTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `ExpressionCompiler preserves hyphenated string templates and standard boolean filter precedence`() {
+        val header = mapOf("id" to 0, "region" to 1, "code" to 2, "a" to 3, "b" to 4, "c" to 5)
+        val row = arrayOf("123", "EMEA", "42", "1", "0", "0")
+
+        // Templates with hyphens/slashes must stay Strings, never arithmetic Doubles
+        assertEquals("ORD-123", ExpressionCompiler.compile("ORD-\${id}", header)(row))
+        assertEquals("EMEA-42", ExpressionCompiler.compile("\${region}-\${code}", header)(row))
+        assertEquals("EMEA/42", ExpressionCompiler.compile("\${region}/\${code}", header)(row))
+        assertEquals(setOf("id"), ExpressionCompiler.extractKeys("ORD-\${id}"))
+
+        // Standard boolean precedence: || has lower precedence than &&
+        // a==1 || b==1 && c==1  ==>  true || (false && false) == true
+        assertTrue(ExpressionCompiler.compileFilter("long(a) == 1 || long(b) == 1 && long(c) == 1", header)(row))
+        // Parenthesized: (a==1 || b==1) && c==1  ==>  (true || false) && false == false
+        assertFalse(ExpressionCompiler.compileFilter("(long(a) == 1 || long(b) == 1) && long(c) == 1", header)(row))
+        assertEquals(
+            setOf("a", "b", "c"),
+            ExpressionCompiler.extractFilterKeys("(long(a) == 1 || long(b) == 1) && long(c) == 1")
+        )
+    }
+
+    @Test
+    fun `JdbcSource rewrites multiple word-boundary watermarks and converts JDBC 4_2 temporal types`() {
+        val (sql, count) = JdbcSource.rewriteWatermarkSql(
+            "SELECT * FROM events WHERE updated_at > :watermark OR created_at > :watermark AND tag != ':watermark_literal'"
+        )
+        assertEquals(2, count)
+        assertEquals(
+            "SELECT * FROM events WHERE updated_at > ? OR created_at > ? AND tag != ':watermark_literal'",
+            sql
+        )
+        assertEquals("2026-05-01T10:30:00Z", JdbcSource.jdbcValueToString(java.time.LocalDateTime.of(2026, 5, 1, 10, 30, 0)))
+        assertEquals("2026-05-01T10:30:00Z", JdbcSource.jdbcValueToString(java.time.Instant.parse("2026-05-01T10:30:00Z")))
+        assertEquals("2026-05-01T08:30:00Z", JdbcSource.jdbcValueToString(java.time.OffsetDateTime.parse("2026-05-01T10:30:00+02:00")))
+        assertEquals("2026-05-01", JdbcSource.jdbcValueToString(java.time.LocalDate.of(2026, 5, 1)))
+    }
+
+    @Test
+    fun `CoreSwapManager rolls back replace_fact on abort and StreamingSolrSink never swallows flush failures`(@TempDir tmp: Path) {
+        val updateQueries = CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/admin/cores") { ex ->
+            val bytes = """{"status":{"fin":{"name":"fin","instanceDir":"${tmp.toAbsolutePath().toString().replace("\\", "\\\\")}","index":{"numDocs":10,"maxDoc":10,"deletedDocs":0,"sizeInBytes":100,"segmentCount":1}}}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/solr/fin/update/json/docs") { ex ->
+            ex.requestBody.readAllBytes()
+            val bytes = """{"error":{"msg":"Streaming Solr 500"}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(500, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/solr/fin/update") { ex ->
+            ex.requestBody.readAllBytes()
+            updateQueries.add(ex.requestURI.query ?: "")
+            val bytes = """{"responseHeader":{"status":0}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
+            val mgr = CoreSwapManager(solr)
+            val handle = mgr.prepareTarget("fin", tmp.resolve("data"), "replace_fact", "actuals")
+            assertTrue(handle.isReplaceFact)
+            mgr.abort(handle)
+            assertTrue(updateQueries.any { it.contains("rollback=true") }, "Expected Solr rollback on replace_fact abort: $updateQueries")
+
+            // StreamingSolrSink must NOT swallow flush failure even with skipBadRows = true
+            val cfg = FlowConfig(skipBadRows = true, mapping = mapOf("id" to "\${id}"))
+            val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(tmp, emptyMap()), null)
+            val compiled = mapper.compile(mapOf("id" to 0))
+            val sink = StreamingSolrSink(solr, "fin", mapper, WatermarkStore(tmp), flushBatchSize = 2, flushIntervalMs = 60_000L, skipBadRows = true)
+            assertFailsWith<RuntimeException> {
+                try {
+                    sink.emit("s:1", arrayOf("1"), compiled, null, "1")
+                    sink.emit("s:2", arrayOf("2"), compiled, null, "2")
+                } finally {
+                    sink.abort()
+                }
+            }
+            assertEquals(0L, sink.stats.badRows, "Streaming flush error must not be counted as a bad row")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `BenchmarkRunner adapts queries to non-retail schemas`() {
+        val runner = BenchmarkRunner(SolrHttpClient("http://127.0.0.1:1/solr"))
+        val cases = runner.buildBenchCases(setOf("dim_wiki", "dim_user", "num_bytes_delta", "dt_event", "txt_title"))
+        assertTrue(cases.size >= 3)
+        assertTrue(cases.first().jsonQuery.contains("num_bytes_delta"))
+        assertTrue(cases.first().jsonQuery.contains("dim_wiki"))
+    }
 }

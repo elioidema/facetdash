@@ -15,7 +15,8 @@ class CoreSwapManager(
         val projectName: String,
         val targetCore: String,
         val stagingCore: String?,
-        val targetSlotDir: Path?
+        val targetSlotDir: Path?,
+        val isReplaceFact: Boolean = false
     )
 
     data class FinalizeResult(
@@ -79,7 +80,13 @@ class CoreSwapManager(
             }
         }
 
-        return TargetCoreHandle(projectName, targetCore, stagingCore, targetSlotDir)
+        return TargetCoreHandle(
+            projectName = projectName,
+            targetCore = targetCore,
+            stagingCore = stagingCore,
+            targetSlotDir = targetSlotDir,
+            isReplaceFact = (mode == "replace_fact" && factName != null)
+        )
     }
 
     fun prepareStreamingTarget(projectName: String, dataDir: Path, mode: String): String {
@@ -123,6 +130,10 @@ class CoreSwapManager(
     }
 
     fun abort(handle: TargetCoreHandle) {
-        handle.stagingCore?.let { runCatching { solr.unloadCore(it, deleteData = true) } }
+        if (handle.stagingCore != null) {
+            runCatching { solr.unloadCore(handle.stagingCore, deleteData = true) }
+        } else if (handle.isReplaceFact) {
+            runCatching { solr.rollback(handle.targetCore) }
+        }
     }
 }

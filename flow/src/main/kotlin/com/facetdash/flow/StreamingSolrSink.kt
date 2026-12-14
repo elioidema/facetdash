@@ -59,28 +59,39 @@ class StreamingSolrSink(
         docMap: LinkedHashMap<String, Any?>?,
         watermarkValue: String?
     ) {
-        flushError.get()?.let { throw it }
+        flushError.get()?.let { throw RuntimeException("Streaming flush failed: ${BatchSolrSink.summarizeError(it)}", it) }
+        var shouldFlush = false
         try {
-            var shouldFlush = false
             synchronized(batchLock) {
-                if (!watermarkValue.isNullOrEmpty()) {
-                    stats.maxWatermark = WatermarkStore.pickMax(stats.maxWatermark, watermarkValue)
-                }
                 val outcome = mapper.writeRow(gen, mapping, rowBuffer, docMap)
                 if (outcome == MapOutcome.FILTERED) {
                     stats.filteredRows++
                     return
                 }
+                if (!watermarkValue.isNullOrEmpty()) {
+                    stats.maxWatermark = WatermarkStore.pickMax(stats.maxWatermark, watermarkValue)
+                }
                 stats.inBatch++
                 stats.indexedRows++
                 if (stats.inBatch >= effectiveFlushBatchSize) shouldFlush = true
             }
-            if (shouldFlush) flushIfNonEmpty(softCommit = true)
         } catch (ex: Exception) {
-            if (!skipBadRows) throw ex
+            if (!skipBadRows) throw RuntimeException("Failed mapping stream row at $sourceLabel: ${ex.message}", ex)
             stats.badRows++
             if (stats.badRows <= 5) {
                 System.err.println("   [WARN] Skipped bad stream row #${stats.badRows} in $sourceLabel: ${ex.message}")
+                System.err.flush()
+            }
+            return
+        }
+
+        // Flush OUTSIDE skipBadRows catch so Solr errors are recorded & surfaced, never swallowed
+        if (shouldFlush) {
+            try {
+                flushIfNonEmpty(softCommit = true)
+            } catch (t: Throwable) {
+                flushError.compareAndSet(null, t)
+                throw RuntimeException("Streaming flush failed: ${BatchSolrSink.summarizeError(t)}", t)
             }
         }
     }
@@ -166,6 +177,19 @@ class StreamingSolrSink(
         }
 
         return CloseResult(commitSec, finalWm)
+    }
+
+    /**
+     * Stops the background flusher and closes the buffer WITHOUT flushing or committing
+     * partial batches or advancing the persisted watermark (used when the stream source fails).
+     */
+    fun abort() {
+        scheduler.shutdownNow()
+        runCatching { scheduler.awaitTermination(5, TimeUnit.SECONDS) }
+        synchronized(batchLock) {
+            stats.inBatch = 0
+            runCatching { gen.close() }
+        }
     }
 
     private fun startBatch(out: ByteArrayOutputStream): JsonGenerator {

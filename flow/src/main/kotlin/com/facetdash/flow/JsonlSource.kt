@@ -76,16 +76,19 @@ object JsonlSource {
             val line = reader.readLine() ?: return false
             lineNum++
             if (line.isBlank()) continue
+            var wmVal: String?
             try {
                 val root = jsonMapper.readTree(line)
                 for (i in keyList.indices) {
                     rowBuffer[i] = resolveJsonPath(root, keyList[i])
                 }
-                val wmVal = watermarkPath?.let { resolveJsonPath(root, it) }?.takeIf { it.isNotEmpty() }
-                sink.emit("$sourceLabel:$lineNum", rowBuffer, compiled, docMap, wmVal)
+                wmVal = watermarkPath?.let { resolveJsonPath(root, it) }?.takeIf { it.isNotEmpty() }
             } catch (ex: Exception) {
                 sink.recordBadRow("$sourceLabel:$lineNum", ex.message, ex)
+                continue
             }
+            // Emit OUTSIDE JSON parse try/catch so Solr sink failures are never swallowed as bad JSON
+            sink.emit("$sourceLabel:$lineNum", rowBuffer, compiled, docMap, wmVal)
         }
     }
 

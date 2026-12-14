@@ -23,7 +23,7 @@ object ProjectValidator {
     private val jsonMapper = ObjectMapper()
 
     private val VALID_MODES = setOf("replace", "replace_fact", "swap", "upsert")
-    private val VALID_FORMATS = setOf("currency", "currency_full", "integer", "number", "percent", "date")
+    private val VALID_FORMATS = setOf("currency", "currency_full", "integer", "number", "percent", "date", "datetime")
     private val VALID_FACET_TYPES = setOf("terms", "hierarchy", "range", "date_range")
     private val VALID_CHART_FACET_TYPES = setOf("terms", "date_range", "range")
     private val VALID_CHART_TYPES = setOf("line", "bar", "horizontal_bar", "pie", "donut", "stacked_bar", "stacked_area", "newline")

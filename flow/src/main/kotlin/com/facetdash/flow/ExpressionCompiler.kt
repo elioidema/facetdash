@@ -22,6 +22,7 @@ object ExpressionCompiler {
     private val funcRegex = Regex("""^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$""")
     private val templateVarRegex = Regex("""\$\{([^}]+)}""")
     private val comparisonRegex = Regex("""^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$""")
+    private val numericFuncPrefixRegex = Regex("""\b(?:double|long|int|round|abs)\s*\(""", RegexOption.IGNORE_CASE)
 
     /**
      * Extracts all column/field keys referenced by a mapping expression using the same
@@ -44,15 +45,15 @@ object ExpressionCompiler {
     }
 
     private fun collectFilterKeys(filterExpr: String, out: MutableSet<String>) {
-        val trimmed = filterExpr.trim()
-        val andParts = splitLogical(trimmed, "&&")
-        if (andParts.size > 1) {
-            andParts.forEach { collectFilterKeys(it, out) }
-            return
-        }
+        val trimmed = stripOuterParens(filterExpr.trim())
         val orParts = splitLogical(trimmed, "||")
         if (orParts.size > 1) {
             orParts.forEach { collectFilterKeys(it, out) }
+            return
+        }
+        val andParts = splitLogical(trimmed, "&&")
+        if (andParts.size > 1) {
+            andParts.forEach { collectFilterKeys(it, out) }
             return
         }
         val m = comparisonRegex.matchEntire(trimmed) ?: return
@@ -81,7 +82,16 @@ object ExpressionCompiler {
             }
         }
 
-        // 3. Binary arithmetic expression
+        // 3. String template containing ${...} (checked before arithmetic so "ORD-${id}" isn't parsed as subtraction)
+        if (isStringTemplate(trimmed)) {
+            for (m in templateVarRegex.findAll(trimmed)) {
+                val key = m.groupValues[1].trim()
+                if (key.isNotEmpty()) out.add(key)
+            }
+            return
+        }
+
+        // 4. Binary arithmetic expression
         findTopLevelOperator(trimmed, charArrayOf('+', '-'))?.let { (opIdx, _) ->
             collectNumericKeys(trimmed.substring(0, opIdx).trim(), out)
             collectNumericKeys(trimmed.substring(opIdx + 1).trim(), out)
@@ -93,7 +103,7 @@ object ExpressionCompiler {
             return
         }
 
-        // 4. String template containing ${...}
+        // 5. Fallback string template containing ${...}
         if (trimmed.contains("\${")) {
             for (m in templateVarRegex.findAll(trimmed)) {
                 val key = m.groupValues[1].trim()
@@ -174,7 +184,12 @@ object ExpressionCompiler {
             }
         }
 
-        // 3. Arithmetic expression with standard operator precedence (+,- lowest; *,/ higher)
+        // 3. String template containing ${...} (checked before binary arithmetic so "ORD-${id}" or "${a}-${b}" stay strings)
+        if (isStringTemplate(trimmed)) {
+            return compileTemplate(trimmed, headerIndex)
+        }
+
+        // 4. Arithmetic expression with standard operator precedence (+,- lowest; *,/ higher)
         findTopLevelOperator(trimmed, charArrayOf('+', '-'))?.let { (opIdx, op) ->
             val left = compileNumeric(trimmed.substring(0, opIdx).trim(), headerIndex)
             val right = compileNumeric(trimmed.substring(opIdx + 1).trim(), headerIndex)
@@ -193,28 +208,9 @@ object ExpressionCompiler {
             }
         }
 
-        // 4. String template containing ${...}
+        // 5. Fallback string template containing ${...}
         if (trimmed.contains("\${")) {
-            val parts = mutableListOf<(Array<String>) -> String>()
-            var lastEnd = 0
-            for (m in templateVarRegex.findAll(trimmed)) {
-                if (m.range.first > lastEnd) {
-                    val literal = trimmed.substring(lastEnd, m.range.first)
-                    parts.add { literal }
-                }
-                val idx = requireCol(m.groupValues[1].trim(), headerIndex)
-                parts.add { row -> row.getOrNull(idx) ?: "" }
-                lastEnd = m.range.last + 1
-            }
-            if (lastEnd < trimmed.length) {
-                val tail = trimmed.substring(lastEnd)
-                parts.add { tail }
-            }
-            return { row ->
-                val sb = StringBuilder()
-                for (p in parts) sb.append(p(row))
-                sb.toString().trim().takeIf { it.isNotEmpty() }
-            }
+            return compileTemplate(trimmed, headerIndex)
         }
 
         // 5. Numeric or string literal
@@ -223,24 +219,53 @@ object ExpressionCompiler {
         return { unquoted }
     }
 
+    private fun isStringTemplate(expr: String): Boolean {
+        if (!expr.contains("\${")) return false
+        return !numericFuncPrefixRegex.containsMatchIn(expr)
+    }
+
+    private fun compileTemplate(expr: String, headerIndex: Map<String, Int>): (Array<String>) -> Any? {
+        val parts = mutableListOf<(Array<String>) -> String>()
+        var lastEnd = 0
+        for (m in templateVarRegex.findAll(expr)) {
+            if (m.range.first > lastEnd) {
+                val literal = expr.substring(lastEnd, m.range.first)
+                parts.add { literal }
+            }
+            val idx = requireCol(m.groupValues[1].trim(), headerIndex)
+            parts.add { row -> row.getOrNull(idx) ?: "" }
+            lastEnd = m.range.last + 1
+        }
+        if (lastEnd < expr.length) {
+            val tail = expr.substring(lastEnd)
+            parts.add { tail }
+        }
+        return { row ->
+            val sb = StringBuilder()
+            for (p in parts) sb.append(p(row))
+            sb.toString().trim().takeIf { it.isNotEmpty() }
+        }
+    }
+
     /**
      * Compiles a row filter predicate such as:
      *   "long(quantity) > 0"
      *   "${region} != 'Test'"
      *   "double(unit_price) >= 10 && long(quantity) > 0"
+     *   "(long(a) == 1 || long(b) == 1) && ${status} != 'CANCELLED'"
      */
     fun compileFilter(filterExpr: String, headerIndex: Map<String, Int>): (Array<String>) -> Boolean {
-        val trimmed = filterExpr.trim()
-        // Split on top-level && / ||
-        val andParts = splitLogical(trimmed, "&&")
-        if (andParts.size > 1) {
-            val preds = andParts.map { compileFilter(it, headerIndex) }
-            return { row -> preds.all { it(row) } }
-        }
+        val trimmed = stripOuterParens(filterExpr.trim())
+        // Standard boolean precedence: split || (lower) before && (higher)
         val orParts = splitLogical(trimmed, "||")
         if (orParts.size > 1) {
             val preds = orParts.map { compileFilter(it, headerIndex) }
             return { row -> preds.any { it(row) } }
+        }
+        val andParts = splitLogical(trimmed, "&&")
+        if (andParts.size > 1) {
+            val preds = andParts.map { compileFilter(it, headerIndex) }
+            return { row -> preds.all { it(row) } }
         }
 
         val m = comparisonRegex.matchEntire(trimmed)
@@ -516,6 +541,7 @@ object ExpressionCompiler {
 
     private fun findTopLevelOperator(s: String, ops: CharArray): Pair<Int, Char>? {
         var depth = 0
+        var braceDepth = 0
         var inQuotes = false
         var quoteChar = '\''
         // Scan right-to-left for left-associativity (a - b - c == (a - b) - c)
@@ -530,7 +556,9 @@ object ExpressionCompiler {
                 when (ch) {
                     ')' -> depth++
                     '(' -> depth--
-                    else -> if (depth == 0 && ops.contains(ch)) {
+                    '}' -> braceDepth++
+                    '{' -> if (braceDepth > 0) braceDepth--
+                    else -> if (depth == 0 && braceDepth == 0 && ops.contains(ch)) {
                         // Avoid splitting inside ${...} or unary minus at start
                         val prev = s.substring(0, i).trimEnd()
                         if (prev.isNotEmpty() && prev.last() !in charArrayOf('+', '-', '*', '/', '(', ',')) {
@@ -632,6 +660,6 @@ object ExpressionCompiler {
     private fun requireCol(colName: String, headerIndex: Map<String, Int>): Int {
         headerIndex[colName]?.let { return it }
         colName.toIntOrNull()?.let { idx -> if (idx >= 0) return idx }
-        error("CSV column '$colName' not found in header: ${headerIndex.keys}")
+        error("Column '$colName' not found in source fields: ${headerIndex.keys}")
     }
 }

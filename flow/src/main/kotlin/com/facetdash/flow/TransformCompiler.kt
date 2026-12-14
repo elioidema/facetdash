@@ -1,6 +1,5 @@
 package com.facetdash.flow
 
-import java.net.URLClassLoader
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.tools.DiagnosticCollector
@@ -18,40 +17,60 @@ interface RowTransform {
 
 object TransformCompiler {
 
+    private class InMemoryClassLoader(
+        private val classBytes: Map<String, ByteArray>,
+        parent: ClassLoader
+    ) : ClassLoader(parent) {
+        override fun findClass(name: String): Class<*> {
+            val bytes = classBytes[name] ?: throw ClassNotFoundException(name)
+            return defineClass(name, bytes, 0, bytes.size)
+        }
+    }
+
     fun compile(sourceFile: Path): RowTransform {
         require(Files.exists(sourceFile)) { "Transform script not found: $sourceFile" }
         val compiler = ToolProvider.getSystemJavaCompiler()
             ?: error("Host JDK compiler (javac) not available. Ensure you are running with a full JDK 21 (not JRE).")
 
         val tempOutDir = Files.createTempDirectory("facetdash-transform-")
-        tempOutDir.toFile().deleteOnExit()
+        val classBytes = LinkedHashMap<String, ByteArray>()
+        val topLevelClassNames = mutableListOf<String>()
 
-        val diagnostics = DiagnosticCollector<JavaFileObject>()
-        val fileManager = compiler.getStandardFileManager(diagnostics, null, Charsets.UTF_8)
-        fileManager.use { fm ->
-            val units = fm.getJavaFileObjectsFromFiles(listOf(sourceFile.toFile()))
-            val classpath = System.getProperty("java.class.path")
-            val options = listOf("-d", tempOutDir.toAbsolutePath().toString(), "-cp", classpath)
-            val ok = compiler.getTask(null, fm, diagnostics, options, null, units).call()
-            if (!ok) {
-                val errors = diagnostics.diagnostics.joinToString("\n") { d ->
-                    "  Line ${d.lineNumber}: ${d.getMessage(null)}"
+        try {
+            val diagnostics = DiagnosticCollector<JavaFileObject>()
+            compiler.getStandardFileManager(diagnostics, null, Charsets.UTF_8).use { fm ->
+                val units = fm.getJavaFileObjectsFromFiles(listOf(sourceFile.toFile()))
+                val classpath = System.getProperty("java.class.path")
+                val options = listOf("-d", tempOutDir.toAbsolutePath().toString(), "-cp", classpath)
+                val ok = compiler.getTask(null, fm, diagnostics, options, null, units).call()
+                if (!ok) {
+                    val errors = diagnostics.diagnostics.joinToString("\n") { d ->
+                        "  Line ${d.lineNumber}: ${d.getMessage(null)}"
+                    }
+                    error("Failed to compile transform script '$sourceFile':\n$errors")
                 }
-                error("Failed to compile transform script '$sourceFile':\n$errors")
             }
+
+            // Read all compiled .class bytes into memory so the temp directory can be deleted immediately
+            Files.walk(tempOutDir).use { stream ->
+                stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".class") }.forEach { cf ->
+                    val className = tempOutDir.relativize(cf).toString()
+                        .removeSuffix(".class")
+                        .replace('/', '.')
+                        .replace('\\', '.')
+                    classBytes[className] = Files.readAllBytes(cf)
+                    if (!cf.fileName.toString().contains('$')) {
+                        topLevelClassNames.add(className)
+                    }
+                }
+            }
+        } finally {
+            runCatching { tempOutDir.toFile().deleteRecursively() }
         }
 
-        // Find the compiled .class implementing RowTransform
-        val classFiles = Files.walk(tempOutDir).use { stream ->
-            stream.filter { it.toString().endsWith(".class") && !it.fileName.toString().contains('$') }.toList()
-        }
-        val loader = URLClassLoader(arrayOf(tempOutDir.toUri().toURL()), RowTransform::class.java.classLoader)
-        for (cf in classFiles) {
-            val rel = tempOutDir.relativize(cf).toString()
-                .removeSuffix(".class")
-                .replace('/', '.')
-                .replace('\\', '.')
-            val clazz = loader.loadClass(rel)
+        val loader = InMemoryClassLoader(classBytes, RowTransform::class.java.classLoader)
+        for (className in topLevelClassNames) {
+            val clazz = loader.loadClass(className)
             if (RowTransform::class.java.isAssignableFrom(clazz)) {
                 return clazz.getDeclaredConstructor().newInstance() as RowTransform
             }

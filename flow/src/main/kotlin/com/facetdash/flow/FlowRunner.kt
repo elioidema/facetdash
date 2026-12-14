@@ -339,7 +339,8 @@ class FlowRunner(
         }, "facetdash-stream-shutdown")
         runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
 
-        val closeResult: StreamingSolrSink.CloseResult
+        var closeResult: StreamingSolrSink.CloseResult? = null
+        var sourceFailed = false
         try {
             if (useStdin) {
                 val cs = Charset.forName(config.jsonl?.charset ?: "UTF-8")
@@ -358,6 +359,9 @@ class FlowRunner(
                     activeProcessRef = activeProcessRef
                 )
             }
+        } catch (t: Throwable) {
+            sourceFailed = true
+            throw t
         } finally {
             activeProcessRef.get()?.let { proc ->
                 if (proc.isAlive) {
@@ -366,16 +370,21 @@ class FlowRunner(
                 }
             }
             try {
-                closeResult = sink.closeAndCommit(watermarkColumn)
+                if (sourceFailed) {
+                    sink.abort()
+                } else {
+                    closeResult = sink.closeAndCommit(watermarkColumn)
+                }
             } finally {
                 doneLatch.countDown()
                 runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
             }
         }
 
+        val finalClose = closeResult!!
         enricher.reportWarnings()
         val totalSec = (System.nanoTime() - startNs) / 1_000_000_000.0
-        val streamSec = (totalSec - closeResult.commitSeconds).coerceAtLeast(0.0)
+        val streamSec = (totalSec - finalClose.commitSeconds).coerceAtLeast(0.0)
         println(
             String.format(
                 Locale.US,
@@ -385,7 +394,7 @@ class FlowRunner(
         )
         return IngestResult(
             sink.stats.indexedRows, sink.stats.filteredRows, sink.stats.badRows, 1,
-            false, streamSec, closeResult.commitSeconds, totalSec, closeResult.savedWatermark
+            false, streamSec, finalClose.commitSeconds, totalSec, finalClose.savedWatermark
         )
     }
 

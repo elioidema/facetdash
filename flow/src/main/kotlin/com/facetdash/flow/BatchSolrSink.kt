@@ -122,13 +122,13 @@ class BatchSolrSink(
 
         var batchToEnqueue: QueuedBatch? = null
         try {
-            if (!watermarkValue.isNullOrEmpty()) {
-                stats.maxWatermark = WatermarkStore.pickMax(stats.maxWatermark, watermarkValue)
-            }
             val outcome = mapper.writeRow(gen, mapping, rowBuffer, docMap)
             if (outcome == MapOutcome.FILTERED) {
                 stats.filteredRows++
                 return
+            }
+            if (!watermarkValue.isNullOrEmpty()) {
+                stats.maxWatermark = WatermarkStore.pickMax(stats.maxWatermark, watermarkValue)
             }
             stats.inBatch++
             stats.indexedRows++
@@ -200,6 +200,8 @@ class BatchSolrSink(
 
             if (workerError.get() == null) {
                 enqueueSentinel()
+            }
+            if (workerError.get() == null) {
                 executor.shutdown()
                 while (!executor.awaitTermination(500, TimeUnit.MILLISECONDS)) {
                     if (workerError.get() != null) {

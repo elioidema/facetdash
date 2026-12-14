@@ -3,16 +3,32 @@ package com.facetdash.flow
 import java.nio.file.Path
 import java.sql.PreparedStatement
 import java.sql.ResultSet
+import java.sql.Time
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Streams rows from any JDBC SQL database cursor into a [RowSink], with optional
- * `:watermark` parameter binding and incremental watermark tracking.
+ * Streams rows from any JDBC SQL database cursor into a [RowSink], with word-boundary
+ * `:watermark` parameter binding across all occurrences and JDBC 4.2 temporal conversion.
  */
 object JdbcSource {
+    private val WATERMARK_PARAM_RE = Regex(""":watermark\b""")
+
+    internal fun rewriteWatermarkSql(sql: String): Pair<String, Int> {
+        var count = 0
+        val rewritten = WATERMARK_PARAM_RE.replace(sql) {
+            count++
+            "?"
+        }
+        return rewritten to count
+    }
+
     fun stream(
         flowDir: Path,
         jdbcCfg: JdbcConfig,
@@ -28,8 +44,11 @@ object JdbcSource {
             runCatching { conn.autoCommit = false }
             runCatching { conn.isReadOnly = true }
 
-            val hasWatermarkParam = activeWatermark != null && jdbcCfg.query.contains(":watermark")
-            val sqlToRun = if (hasWatermarkParam) jdbcCfg.query.replace(":watermark", "?") else jdbcCfg.query
+            val (sqlToRun, watermarkParamCount) = if (activeWatermark != null) {
+                rewriteWatermarkSql(jdbcCfg.query)
+            } else {
+                jdbcCfg.query to 0
+            }
 
             sink.setStage("executing SQL", "")
             println("   Executing SQL query...")
@@ -43,16 +62,17 @@ object JdbcSource {
                 if (jdbcCfg.fetchSize > 0) {
                     runCatching { ps.fetchSize = jdbcCfg.fetchSize }
                 }
-                if (hasWatermarkParam) {
-                    val wm = activeWatermark!!
-                    val asLong = wm.toLongOrNull()
-                    val asInstant = if (asLong == null && wm.endsWith("Z") && wm.contains('T')) {
-                        runCatching { Instant.parse(wm) }.getOrNull()
+                if (watermarkParamCount > 0 && activeWatermark != null) {
+                    val asLong = activeWatermark.toLongOrNull()
+                    val asInstant = if (asLong == null && activeWatermark.endsWith("Z") && activeWatermark.contains('T')) {
+                        runCatching { Instant.parse(activeWatermark) }.getOrNull()
                     } else null
-                    when {
-                        asLong != null -> ps.setLong(1, asLong)
-                        asInstant != null -> ps.setTimestamp(1, Timestamp.from(asInstant))
-                        else -> ps.setString(1, wm)
+                    for (paramIdx in 1..watermarkParamCount) {
+                        when {
+                            asLong != null -> ps.setLong(paramIdx, asLong)
+                            asInstant != null -> ps.setTimestamp(paramIdx, Timestamp.from(asInstant))
+                            else -> ps.setString(paramIdx, activeWatermark)
+                        }
                     }
                 }
 
@@ -94,7 +114,13 @@ object JdbcSource {
     internal fun jdbcValueToString(value: Any?): String = when (value) {
         null -> ""
         is Timestamp -> value.toInstant().atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_INSTANT)
+        is Instant -> value.atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_INSTANT)
+        is OffsetDateTime -> value.toInstant().atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_INSTANT)
+        is ZonedDateTime -> value.toInstant().atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_INSTANT)
+        is LocalDateTime -> value.atOffset(ZoneOffset.UTC).format(DateTimeFormatter.ISO_INSTANT)
+        is LocalDate -> value.toString()
         is java.sql.Date -> value.toLocalDate().toString()
+        is Time -> value.toLocalTime().toString()
         else -> value.toString()
     }
 }

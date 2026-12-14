@@ -179,6 +179,20 @@ class SolrHttpClient(
         }
     }
 
+    fun rollback(coreName: String) {
+        val req = HttpRequest.newBuilder()
+            .uri(URI.create("$solrUrl/${encode(coreName)}/update?rollback=true&wt=json"))
+            .withAuth()
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .timeout(Duration.ofMinutes(2))
+            .POST(HttpRequest.BodyPublishers.ofString("{}"))
+            .build()
+        val resp = client.send(req, HttpResponse.BodyHandlers.ofString())
+        if (resp.statusCode() != 200) {
+            error("Solr rollback failed (${resp.statusCode()}): ${resp.body()}")
+        }
+    }
+
     fun optimize(coreName: String, maxSegments: Int) {
         val req = HttpRequest.newBuilder()
             .uri(URI.create("$solrUrl/${encode(coreName)}/update?optimize=true&maxSegments=$maxSegments&waitSearcher=true&wt=json"))
@@ -208,6 +222,18 @@ class SolrHttpClient(
             error("Solr query failed (${resp.statusCode()}): ${resp.body()}")
         }
         return mapper.readTree(resp.body()) to elapsedMs
+    }
+
+    fun listIndexedFields(coreName: String): Set<String> {
+        return runCatching {
+            val resp = sendGet("$solrUrl/${encode(coreName)}/admin/luke?numTerms=0&wt=json")
+            if (resp.statusCode() != 200) return emptySet()
+            val fieldsNode = mapper.readTree(resp.body()).path("fields")
+            if (!fieldsNode.isObject) return emptySet()
+            val out = LinkedHashSet<String>()
+            fieldsNode.fieldNames().forEachRemaining { out.add(it) }
+            out
+        }.getOrDefault(emptySet())
     }
 
     private fun sendGet(url: String): HttpResponse<String> {

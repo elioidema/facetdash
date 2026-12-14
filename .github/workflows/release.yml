@@ -21,13 +21,37 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Run UI syntax check and unit tests
+        run: |
+          node --input-type=module --check < ui/js/app.js
+          node --experimental-detect-module --test --test-reporter=spec ui/test/*.test.mjs
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.14.3"
 
-      - name: Run tests and build release zip
-        run: gradle test distZip
+      - name: Build bundle and run live Solr + Kotlin tests
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ./gradlew distBundle -PreleaseVersion="${TAG#v}"
+          HEAP=1g ./build/dist/facetdash/engine/bin/start.sh
+          trap './build/dist/facetdash/engine/bin/stop.sh || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -sf "http://localhost:8080/solr/admin/cores?action=STATUS&wt=json" > /dev/null; then
+              echo "Solr is ready."
+              break
+            fi
+            sleep 1
+          done
+          ./gradlew :flow:test -PreleaseVersion="${TAG#v}"
+          ./build/dist/facetdash/engine/bin/stop.sh || true
+          trap - EXIT
+          ./gradlew distZip -PreleaseVersion="${TAG#v}"
 
       - name: Generate SHA-256 checksum
         working-directory: build/distributions

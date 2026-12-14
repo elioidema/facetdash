@@ -1,4 +1,4 @@
-mode: replace
+mode: swap
 batch_size: 5000
 threads: 6
 csv:

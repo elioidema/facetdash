@@ -484,27 +484,30 @@ curl -sN "https://stream.wikimedia.org/v2/stream/recentchange" \
 hierarchies:
   period:
     type: calendar
-    levels: [year, quarter, month, day]
-    field: hier_period
-    emit_dims: { year: dim_year, quarter: dim_quarter, month: dim_month }
+    levels:
+      - { field: dim_year,    grain: year }
+      - { field: dim_quarter, grain: quarter }
+      - { field: dt_month,    grain: month }
+      - { field: dt_day,      grain: day }
+    path_field: hier_period
   org:
     type: lookup
     file: "sources/org_hierarchy.csv"
-    levels: [division, department, team]
-    field: hier_org
-    emit_dims: { division: dim_division, department: dim_department, team: dim_team }
+    levels:
+      - { field: dim_division,   column: division }
+      - { field: dim_department, column: department }
+      - { field: dim_team,       column: team }
+    path_field: hier_org
 
 # flow/budget.yaml — reload monthly budget independently with --file budget.yaml
 fact: budget
 mode: replace_fact
 csv:
   file: "sources/budget.csv"
-hierarchies:
-  period: { source: "month", grain: "month" }
-  org:    { source: "department", grain: "department" }
 mapping:
   id: "${budget_id}"
   dt_month: "isoDate(month, 'yyyy-MM')"
+  dim_department: "${department}"
   num_budget: "double(budget_amount)"</pre>
             </div>
           </div>
@@ -574,6 +577,11 @@ mapping:
           <details class="faq-item">
             <summary>Can FacetDash ingest from PostgreSQL, MySQL, or live REST APIs?</summary>
             <p>Yes. Drop any standard JDBC driver JAR (PostgreSQL, MySQL, Oracle, SQL Server, H2, DuckDB, SQLite) into <code>drivers/</code> to run SQL joins with incremental <code>TIMESTAMP</code> high-watermark sync, or pipe any REST API or live SSE stream into the <code>flow</code> CLI as newline-delimited JSON (JSONL) over <code>--stdin</code> or <code>command:</code> plugins.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>What is FacetDash intentionally <em>not</em> trying to be?</summary>
+            <p>FacetDash is focused on fast, portable, search-first analytics for local exploration and trusted small teams (behind a reverse proxy if exposed). It is intentionally <strong>not</strong> an ETL/orchestration platform (pipe clean JSONL from DuckDB, Python, SQL, or dlt), <strong>not</strong> an enterprise multi-tenant BI suite with RBAC matrices or scheduled PDF bursts, and <strong>not</strong> a primary database — Solr cores are rebuildable read projections. See <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> for full scope boundaries.</p>
           </details>
 
           <details class="faq-item">

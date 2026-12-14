@@ -4,6 +4,7 @@
 
 - Website: https://facetda.sh/
 - Repository: https://github.com/elioidema/facetdash
+- License: Apache License 2.0 (https://github.com/elioidema/facetdash/blob/master/LICENSE)
 - Releases: https://github.com/elioidema/facetdash/releases
 - Documentation: https://github.com/elioidema/facetdash#readme
 

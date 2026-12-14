@@ -6,7 +6,7 @@ In-process **multi-fact (mixed-grain) analytics**, **CSV, JSONL, SQL/JDBC (with 
 
 **Website:** [facetda.sh](https://facetda.sh) · **Manifesto:** [MANIFESTO.md](MANIFESTO.md) · **Releases:** [GitHub Releases](https://github.com/elioidema/facetdash/releases) · **License:** [Apache 2.0](LICENSE)
 
-![FacetDash — Filtered view with Presets, KPI share badges, interactive charts, and cross-tab heatmap](docs/images/sales-explorer.png)
+![FacetDash — Filtered view with Presets, KPI share badges, interactive charts, and cross-tab heatmap](site/assets/sales-explorer.png)
 
 ## Contents
 - [Why It's Simple](#why-its-simple)
@@ -113,7 +113,7 @@ Six self-contained projects ship under `projects/` (and `sample-projects/` in so
 
 Everything splits into **two cleanly separated folders**: upgrade `engine/` without touching user projects, or zip any single `projects/<name>/` folder to share a complete dataset + dashboards.
 
-![FacetDash Portable Two-Folder Architecture](docs/images/architecture.svg)
+![FacetDash Portable Two-Folder Architecture](site/assets/architecture.svg)
 
 | Folder | What Lives Here |
 | :--- | :--- |
@@ -133,11 +133,11 @@ Adjust default port (`8080`), JVM heap (`3g`), default `currency` (`USD`, `EUR`,
 - **Smart Full-Text Search & Export**: Searches all indexed text fields (`txt_*` + `_text_`, excluding numeric/date/boolean fields) with **partial-word prefix matching** for words longer than 3 characters (e.g. `postgr` matches `PostgreSQL`), prefix/refinement **typeahead**, YAML synonym curation (`curation.synonyms`), `<mark>` highlighting, **Record Inspector** modal, URL-synced state, and **one-click CSV export** directly from Solr.
 - **Real-Time Analytics & Localization**: KPI cards with automatic **`% of total`** share badges when filtered, dynamic entity **Rollups** (collapse orders → SKUs or tickets → accounts), click-to-filter charts (`line`, `bar`, `horizontal_bar`, `pie`, `donut`, `stacked_bar`, `stacked_area`, plus `- type: newline` row breaks), interactive **2D Pivot Cross-Tab heatmaps**, configurable **currency & locale**, and **English / Dutch (`en` / `nl`) UI localization**.
 
-![SKU Rollup, Donut Chart, Horizontal Bar, and 2D Heatmap Matrix](docs/images/brand-deep-dive.png)
+![SKU Rollup, Donut Chart, Horizontal Bar, and 2D Heatmap Matrix](site/assets/brand-deep-dive.png)
 
-![Stacked Time-Series Chart, Cross-Tab Matrix, and Rolled-Up Records](docs/images/stacked-chart.png)
+![Stacked Time-Series Chart, Cross-Tab Matrix, and Rolled-Up Records](site/assets/stacked-chart.png)
 
-![Dutch Helpdesk Dashboard with Partial-Word Search Highlighting (postgr → PostgreSQL)](docs/images/helpdesk-nl.png)
+![Dutch Helpdesk Dashboard with Partial-Word Search Highlighting (postgr → PostgreSQL)](site/assets/helpdesk-nl.png)
 
 ### Multi-Fact (Mixed-Grain) Analytics & Shared Hierarchies
 Combine multiple fact tables at **different grains** inside a single Solr core — for example, 36,000 daily/team/GL-level financial actuals alongside 768 monthly/department/account-level budgets (`demo_finance`):
@@ -145,25 +145,25 @@ Combine multiple fact tables at **different grains** inside a single Solr core �
 - **Fact-Scoped Filtering & Ancestor Pinning**: Filtering a fine-grain-only field (such as `Vendor: AWS`) automatically scopes that filter to `actuals` while keeping `budget` intact — clearly labeled in the active refinement chip (`Vendor: AWS (actuals)`). Drilling into a leaf node (`Engineering › Platform`) automatically pins coarser facts to their nearest conformed parent (`Engineering`).
 - **Field-Level Counts & Single-Fact Reloads**: Use `count(<field>)` (compiled to Solr `countvals(<field>)`) to count transactions and budget lines independently within one query, and run `flow run demo_finance --file budget.yaml` with `mode: replace_fact` to refresh budgets atomically without touching actuals.
 
-![Multi-Fact Actuals vs. Monthly Budget with Scoped Vendor Filter and Conformed Hierarchies](docs/images/finance-multifact.png)
+![Multi-Fact Actuals vs. Monthly Budget with Scoped Vendor Filter and Conformed Hierarchies](site/assets/finance-multifact.png)
 
 ### Live Streaming & Incremental SQL Sync Out of the Box
 - **Live Internet SSE Stream (`demo_wikimedia_live`)**: Streams real Wikipedia & Wikidata edits over JSONL-over-stdio with 2-second near-real-time `softCommit` flushes, nested JSON dot-path expressions (`meta.id`, `length.new - length.old`), and zero external dependencies beyond JDK 21.
 - **Zero-Install Incremental JDBC (`demo_jdbc_store`)**: Ships a 7-table Chinook-style relational schema on embedded pure-Java H2 (`MODE=PostgreSQL`) with portable `${flow_dir}` paths, native ISO-8601 `TIMESTAMP` high-watermark binding (`WHERE i.updated_at > :watermark`), and a `--append 250` helper to prove strictly incremental delta ingestion.
 
-![Real-Time Wikimedia Live Edits Dashboard](docs/images/wikimedia-live.png)
+![Real-Time Wikimedia Live Edits Dashboard](site/assets/wikimedia-live.png)
 
-![Incremental H2 SQL Music Store Dashboard with Catalog Hierarchy and Invoice Rollup](docs/images/jdbc-store.png)
+![Incremental H2 SQL Music Store Dashboard with Catalog Hierarchy and Invoice Rollup](site/assets/jdbc-store.png)
 
 ### Live In-Browser YAML Editor
-Click the **pencil icon** on any component (KPIs, facet, chart, pivot, or table), or open **Dashboard YAML** / **Dataset YAML** from the top-right `⋮` menu (alongside **Solr Query JSON** and **Solr Admin Console**):
+Click the **pencil icon** on any component (KPIs, facet, chart, pivot, or table), or open **Dashboard YAML** from the top-right `⋮` menu (alongside **Solr Query JSON** and **Solr Admin Console**):
 
-![Interactive YAML Editor with Contextual Autocomplete and Inline Section Add](docs/images/yaml-editor.png)
+![Interactive YAML Editor with Contextual Autocomplete and Inline Section Add](site/assets/yaml-editor.png)
 
 - **Contextual Autocomplete (Options & Indexed Fields)**: Automatically pops up a keyboard-navigable dropdown (`↑`/`↓`, `Enter`/`Tab`, `Esc`) whenever editing a fixed-option key (`currency`, `format`, `metric_format`, `type`, `multi_select`, `sort_by`, `language`, `locale`, booleans, `flow.yaml` modes) or any position that takes an indexed Solr field (`field:`, `fields:`, `sum(...)`/`avg(...)`/`distinct(...)`, `default_sort:`, preset filter maps), with color-coded `dim` / `hier` / `num` / `date` / `text` / `key` badges discovered live from Solr (`/admin/luke`).
 - **Inline `+` Section Buttons**: A compact `+` icon appears directly inline at the end of list sections (`kpis`, `facets`, `charts`, `pivots`, `presets`, `records_table.columns`) to append ready-to-edit YAML templates pre-wired to your project's fields.
-- **Auto-Apply on Close, Download, or Save to File**: Edits apply live automatically when closing the drawer (`Esc`, backdrop click, or `Ctrl+Enter`), or click **`Discard`** to cancel. In **Dashboard YAML** and **Dataset YAML**, use **`Reset`**, **`Download YAML`**, or **`Save to File`** directly back to disk (Chrome/Edge File System Access API).
-- **Dataset Mapping (`flow.yaml`)**: Inspect, validate, and save `projects/<name>/flow/flow.yaml` from the same drawer while raw `sources/` and `data/` stay blocked (`403`) over HTTP.
+- **Auto-Apply on Close, Download, or Save to File**: Edits apply live automatically when closing the drawer (`Esc`, backdrop click, or `Ctrl+Enter`), or click **`Discard`** to cancel. In **Dashboard YAML**, use **`Reset`**, **`Download YAML`**, or **`Save to File`** directly back to disk (Chrome/Edge File System Access API), with an unsaved-changes confirmation guard before switching projects or closing the tab.
+- **Dataset Mapping (`flow.yaml`) — Opt-In Only**: For security on shared networks, `/projects/<name>/flow/` is blocked (`403`) by default and hidden from the UI (`expose_flow_yaml: false` in `engine/config.yaml`). On trusted single-user localhost setups, you can opt in by setting `expose_flow_yaml: true` and uncommenting Rule 2 in `engine/solr/server/contexts/projects-jetty-context.xml`.
 
 ---
 
@@ -330,15 +330,20 @@ Drop multiple fact flow files in `projects/<name>/flow/` (e.g. `actuals.yaml` + 
 hierarchies:
   period:
     type: calendar
-    levels: [year, quarter, month, day]
-    field: hier_period
-    emit_dims: { year: dim_year, quarter: dim_quarter, month: dim_month }
+    levels:
+      - { field: dim_year,    grain: year }
+      - { field: dim_quarter, grain: quarter }
+      - { field: dt_month,    grain: month }
+      - { field: dt_day,      grain: day }
+    path_field: hier_period
   org:
     type: lookup
     file: "sources/org_hierarchy.csv"
-    levels: [division, department, team]
-    field: hier_org
-    emit_dims: { division: dim_division, department: dim_department, team: dim_team }
+    levels:
+      - { field: dim_division,   column: division }
+      - { field: dim_department, column: department }
+      - { field: dim_team,       column: team }
+    path_field: hier_org
 ```
 
 ```yaml
@@ -347,12 +352,10 @@ fact: budget
 mode: replace_fact
 csv:
   file: "sources/budget.csv"
-hierarchies:
-  period: { source: "month", grain: "month" }
-  org:    { source: "department", grain: "department" }
 mapping:
-  id: "${budget_id}"                           # auto-prefixed as "budget:<id>"
+  id: "${budget_id}"                           # auto-prefixed as "budget::<id>"
   dt_month: "isoDate(month, 'yyyy-MM')"
+  dim_department: "${department}"              # auto-enriched to dim_division + hier_org
   num_budget: "double(budget_amount)"
 ```
 
@@ -386,7 +389,7 @@ mapping:
 - `--flush-batch <N>`: Streaming micro-batch size *(default: `200`)*.
 - `--max-events <N>`: Stop cleanly after indexing `N` events *(default: unlimited)*.
 
-**Global options (any command):** `--projects-dir <path>` *(default: `../projects`)*, `--solr <url>` *(default: `http://localhost:8080/solr`)*.
+**Global options (any command):** `--projects-dir <path>` *(default: `../projects`)*, `--solr <url>` *(default: `http://localhost:8080/solr`)*, `--solr-user <user>` *(or `FACETDASH_SOLR_USER`)*, `--solr-pass <pass>` *(or `FACETDASH_SOLR_PASS`)*.
 
 </details>
 
@@ -405,10 +408,11 @@ mapping:
 <summary><strong>Dashboard YAML Quick Reference (<code>dashboards/*.yaml</code>)</strong></summary>
 
 - **Currency, language & locale**: Set top-level `currency: EUR` (any ISO 4217 code such as `EUR`, `USD`, `GBP`), UI `language: nl` (`en`, `nl`), and optional `locale: nl-NL` in a dashboard YAML, set global defaults in `engine/config.yaml`, or switch language directly in the top-right `⋮` menu. Add new languages by dropping a dictionary file into `ui/js/i18n/`.
-- **`kpis`**: `expr` (`count()` / `count(1)`, `count(<field>)`, `sum()`, `avg()`, `min()`, `max()`, `percentile(f, 95)`, `distinct(f)` / `count_distinct(f)` / `hll(f)`, `exact_distinct(f)`) or `derived` (`sum(num_profit) / sum(num_revenue)` — supports `count()` and `count(<field>)`). Formats: `integer`, `number`, `currency`, `currency_full`, `percent`, `date`.
+- **`kpis`**: `expr` (`count()` / `count(1)`, `count(<field>)`, `sum()`, `avg()`, `min()`, `max()`, `percentile(f, 95)`, `distinct(f)` / `count_distinct(f)` / `hll(f)`, `exact_distinct(f)`) or `derived` (`sum(num_profit) / sum(num_revenue)` — supports `count()` and `count(<field>)`). Formats: `integer`, `number`, `currency`, `currency_full`, `percent`, `date`, `datetime`.
+- **Auto-refresh**: Optional top-level `auto_refresh_sec: 10` polls Solr automatically (alongside the manual Refresh button in the top bar).
 - **`presets`**: Quick-view filter buttons (`{ id, label, q?, filters?, hierFilter?, rangeFilters?, rollup?, sort? }`).
 - **`curation`**: Declarative `synonyms` (`anc: "noise cancelling"`), `default_filters`, `boost_queries`, and `pin_ids`.
-- **`facets`**: `type: terms | hierarchy | range | date_range` *(default: `terms`)*, `multi_select: OR | AND` *(default: `OR`, `AND` for hierarchy)*, `metric`, `metric_format`, `sort_by: metric_desc | count_desc`, `searchable: true`, `limit`.
+- **`facets`**: `type: terms | hierarchy | range | date_range` *(default: `terms`)*, `multi_select: OR | AND` *(default: `OR` across all facet types, including multi-select hierarchies)*, `metric`, `metric_format`, `sort_by: metric_desc | count_desc`, `searchable: true`, `limit`.
 - **`charts`**: `type: line | bar | horizontal_bar | pie | donut | stacked_bar | stacked_area`, optional `stack_by: { field, limit }`, optional `exclude_self: true`. Insert `- type: newline` between chart entries to force a new row.
 - **`pivots`**: 2D cross-tab heatmap matrices (`rows`, `cols`, `metrics` switcher).
 - **`records_table`**: `page_size`, `default_sort`, and `columns` (also drives **Export CSV** columns).
@@ -418,24 +422,9 @@ mapping:
 <details>
 <summary><strong>Optional Read-Only Security (Shared Networks)</strong></summary>
 
-By default the serverless SPA talks directly to `/solr` on localhost (ideal for desktop / trusted internal use). For shared networks, copy `engine/runtime/security.json.example` to `engine/runtime/security.json` and update the admin credential hash to allow anonymous read-only `/query` + core listing while requiring authentication for `/update` and admin mutations.
+By default the serverless SPA talks directly to `/solr` on localhost (ideal for desktop / trusted internal use). For shared networks, copy `engine/runtime/security.json.example` to `engine/runtime/security.json` and update the admin credential hash to allow anonymous read-only `/query`, `/admin/luke`, and `/admin/cores?action=STATUS` while requiring HTTP Basic authentication for `/update` and admin mutations. Pass credentials to `flow` via `--solr-user` / `--solr-pass` or environment variables `FACETDASH_SOLR_USER` / `FACETDASH_SOLR_PASS`.
 
 </details>
-
----
-
-## Included Sample Projects
-
-Six self-contained projects ship under `projects/` (and `sample-projects/` in source) covering every ingestion and analytics pattern out of the box:
-
-| Project | What It Demonstrates | Try It |
-| :--- | :--- | :--- |
-| **`demo_retail`** | 5M-row benchmark, SKU rollups, stacked time-series, 2D heatmaps, presets | `flow generate demo_retail --rows 100000` → `flow run demo_retail` |
-| **`demo_helpdesk`** | Dutch (`nl`) UI + EUR currency, SLA & resolution analytics, partial-word search (`postgr` → `PostgreSQL`) | `flow generate demo_helpdesk --industry helpdesk --language nl --rows 50000` → `flow run demo_helpdesk` |
-| **`demo_website`** | Web traffic sources, landing pages, sessions & conversion funnels | `flow generate demo_website --industry website --rows 50000` → `flow run demo_website` |
-| **`demo_finance`** | **Multi-fact mixed-grain analytics**: daily/team/GL actuals + monthly/department/account budget, `hierarchies.yaml` rollups, scoped filters, `replace_fact` reloads (`en` / `nl`) | `flow generate demo_finance --industry finance --rows 36000` → `flow run demo_finance` |
-| **`demo_wikimedia_live`** | **Real-time open internet stream**: live Wikipedia & Wikidata edits via JSONL-over-stdio (`StreamWikimedia.java` / `fetch_stream.sh`, 2s micro-batch `softCommit`, no API key) | `flow run demo_wikimedia_live --max-events 100` *(or omit `--max-events` for continuous streaming)* |
-| **`demo_jdbc_store`** | **Incremental SQL/JDBC high-watermark**: zero-install 7-table H2 (`MODE=PostgreSQL`) music store with `--init` / `--append 250` delta sync & Postgres swap-in | `java projects/demo_jdbc_store/flow/sources/StoreDb.java --init` → `flow run demo_jdbc_store` |
 
 ---
 

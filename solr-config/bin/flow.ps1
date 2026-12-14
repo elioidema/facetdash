@@ -11,15 +11,24 @@ $Cfg = @{ port = 8080; projects_dir = "../projects" }
 if (Test-Path $ConfigFile) {
     Get-Content $ConfigFile | ForEach-Object {
         if ($_ -match '^\s*([a-zA-Z0-9_]+)\s*:\s*(.+?)\s*$') {
-            $Cfg[$Matches[1]] = $Matches[2].Trim('"', "'")
+            $k = $Matches[1]
+            $v = ($Matches[2] -replace '\s+#.*$', '').Trim().Trim('"', "'")
+            if ($v) { $Cfg[$k] = $v }
         }
     }
 }
 
-$ProjectsDir = if ($env:FACETDASH_PROJECTS_DIR) { $env:FACETDASH_PROJECTS_DIR } else { Join-Path $EngineDir $Cfg["projects_dir"] }
+$Port = if ($env:PORT) { $env:PORT } else { $Cfg["port"] }
+if ($env:FACETDASH_PROJECTS_DIR) {
+    $ProjectsDir = $env:FACETDASH_PROJECTS_DIR
+} elseif ([System.IO.Path]::IsPathRooted($Cfg["projects_dir"])) {
+    $ProjectsDir = $Cfg["projects_dir"]
+} else {
+    $ProjectsDir = Join-Path $EngineDir $Cfg["projects_dir"]
+}
 if (-not (Test-Path $ProjectsDir)) { New-Item -ItemType Directory -Force -Path $ProjectsDir | Out-Null }
 $ProjectsDir = (Resolve-Path $ProjectsDir).Path
-$SolrUrl = if ($env:FACETDASH_SOLR_URL) { $env:FACETDASH_SOLR_URL } else { "http://localhost:$($Cfg['port'])/solr" }
+$SolrUrl = if ($env:FACETDASH_SOLR_URL) { $env:FACETDASH_SOLR_URL } else { "http://localhost:$Port/solr" }
 $FlowJar = Join-Path $EngineDir "app\facetdash-flow.jar"
 
 $env:FACETDASH_PROJECTS_DIR = $ProjectsDir

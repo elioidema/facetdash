@@ -946,6 +946,7 @@ export function buildSectionTemplate(section, schemaFields = []) {
     };
   }
   if (section === "charts") {
+    const year = new Date().getUTCFullYear();
     return {
       id: `chart_${idSuffix}`,
       title: "New Chart",
@@ -953,8 +954,8 @@ export function buildSectionTemplate(section, schemaFields = []) {
       facet: {
         field: firstDate,
         type: "date_range",
-        start: "2025-01-01T00:00:00Z",
-        end: "2027-01-01T00:00:00Z",
+        start: `${year - 2}-01-01T00:00:00Z`,
+        end: `${year + 1}-01-01T00:00:00Z`,
         gap: "+1MONTH",
       },
       stack_by: { field: secondDim, limit: 5 },

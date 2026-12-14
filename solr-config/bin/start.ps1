@@ -42,11 +42,32 @@ $UiDir = (Resolve-Path (Join-Path $EngineDir "ui")).Path
 $RuntimeDir = (Resolve-Path (Join-Path $EngineDir "runtime")).Path
 $SolrCmd = Join-Path $EngineDir "solr\bin\solr.cmd"
 
-# Forward slashes avoid Windows backslash escaping issues inside Java system properties / Jetty XML
-$EngineProp   = $EngineDir -replace '\\', '/'
-$ProjectsProp = $ProjectsDir -replace '\\', '/'
-$UiProp       = $UiDir -replace '\\', '/'
-$RuntimeProp  = $RuntimeDir -replace '\\', '/'
+# Forward slashes avoid Windows backslash escaping issues inside Java system properties / Jetty XML.
+# solr.cmd rejects embedded quotes inside -a/%SOLR_ADDL_ARGS%, so paths with spaces are converted
+# to Windows 8.3 short paths (or rejected cleanly if 8.3 short names are disabled on the volume).
+function Resolve-SolrSafePath([string]$PathValue, [string]$Label) {
+    $resolved = $PathValue
+    if ($resolved -match '\s') {
+        $short = $null
+        try {
+            $fso = New-Object -ComObject Scripting.FileSystemObject
+            $short = $fso.GetFolder($resolved).ShortPath
+        } catch {
+            $short = $null
+        }
+        if ($short -and ($short -notmatch '\s')) {
+            $resolved = $short
+        } else {
+            throw "$Label path '$PathValue' contains spaces and 8.3 short names are disabled on this drive. Move FacetDash (or set projects_dir) to a path without spaces."
+        }
+    }
+    return ($resolved -replace '\\', '/')
+}
+
+$EngineProp   = Resolve-SolrSafePath $EngineDir "Engine"
+$ProjectsProp = Resolve-SolrSafePath $ProjectsDir "Projects"
+$UiProp       = Resolve-SolrSafePath $UiDir "UI"
+$RuntimeProp  = Resolve-SolrSafePath $RuntimeDir "Runtime"
 
 Write-Host "== Starting FacetDash (Apache Solr + Zero-Build Explorer UI) =="
 Write-Host "   Engine:   $EngineDir"
@@ -55,7 +76,7 @@ Write-Host "   URL:      http://localhost:$Port/"
 Write-Host "   Solr UI:  http://localhost:$Port/solr/"
 Write-Host "   Heap:     $Heap"
 
-$JavaOpts = "`"-Dfacetdash.engine.dir=$EngineProp`" `"-Dfacetdash.projects.dir=$ProjectsProp`" `"-Dfacetdash.ui.dir=$UiProp`""
+$JavaOpts = "-Dfacetdash.engine.dir=$EngineProp -Dfacetdash.projects.dir=$ProjectsProp -Dfacetdash.ui.dir=$UiProp"
 $env:SOLR_LOGS_DIR = Join-Path $RuntimeDir "pids"
 if (-not $env:SOLR_SECURITY_MANAGER_ENABLED) {
     $env:SOLR_SECURITY_MANAGER_ENABLED = "false"

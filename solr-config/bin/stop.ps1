@@ -7,10 +7,17 @@ $EngineDir = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $ConfigFile = Join-Path $EngineDir "config.yaml"
 
 if ($Port -eq 0) {
-    $Port = 8080
-    if (Test-Path $ConfigFile) {
-        Get-Content $ConfigFile | ForEach-Object {
-            if ($_ -match '^\s*port\s*:\s*(\d+)') { $Port = [int]$Matches[1] }
+    if ($env:PORT) {
+        $Port = [int]$env:PORT
+    } else {
+        $Port = 8080
+        if (Test-Path $ConfigFile) {
+            Get-Content $ConfigFile | ForEach-Object {
+                if ($_ -match '^\s*port\s*:\s*(.+?)\s*$') {
+                    $v = ($Matches[1] -replace '\s+#.*$', '').Trim().Trim('"', "'")
+                    if ($v -match '^\d+$') { $Port = [int]$v }
+                }
+            }
         }
     }
 }

@@ -84,8 +84,6 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "8.14.3"
 
       - name: Cache Apache Solr slim archive
         uses: actions/cache@v6
@@ -96,7 +94,7 @@ jobs:
             solr-archive-
 
       - name: Build portable FacetDash bundle
-        run: gradle distBundle
+        run: ./gradlew distBundle
 
       - name: Start FacetDash Solr engine for integration tests
         run: |
@@ -112,7 +110,7 @@ jobs:
           exit 1
 
       - name: Run Kotlin unit & live Solr tests with JaCoCo coverage
-        run: gradle :flow:test :flow:jacocoTestReport
+        run: ./gradlew :flow:test :flow:jacocoTestReport
 
       - name: Setup Node.js for browser E2E smoke tests
         uses: actions/setup-node@v7

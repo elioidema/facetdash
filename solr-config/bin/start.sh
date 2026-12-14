@@ -46,7 +46,6 @@ RUNTIME_DIR="$ENGINE_DIR/runtime"
 
 export SOLR_LOGS_DIR="$RUNTIME_DIR/pids"
 export SOLR_SECURITY_MANAGER_ENABLED="${SOLR_SECURITY_MANAGER_ENABLED:-false}"
-JAVA_OPTS="-Dfacetdash.engine.dir=\"$ENGINE_DIR\" -Dfacetdash.projects.dir=\"$PROJECTS_DIR\" -Dfacetdash.ui.dir=\"$UI_DIR\""
 
 echo "== Starting FacetDash (Apache Solr + Zero-Build Explorer UI) =="
 echo "   Engine:   $ENGINE_DIR"
@@ -55,5 +54,9 @@ echo "   URL:      http://localhost:$PORT/"
 echo "   Solr UI:  http://localhost:$PORT/solr/"
 echo "   Heap:     $HEAP"
 
-"$ENGINE_DIR/solr/bin/solr" start -p "$PORT" -m "$HEAP" -s "$RUNTIME_DIR" -a "$JAVA_OPTS"
+# Pass -D properties directly to bin/solr (not via -a) so Solr appends each to its quoted SOLR_OPTS array
+"$ENGINE_DIR/solr/bin/solr" start -p "$PORT" -m "$HEAP" -s "$RUNTIME_DIR" \
+  "-Dfacetdash.engine.dir=$ENGINE_DIR" \
+  "-Dfacetdash.projects.dir=$PROJECTS_DIR" \
+  "-Dfacetdash.ui.dir=$UI_DIR"
 echo "== Ready! Open http://localhost:$PORT/ in your browser =="

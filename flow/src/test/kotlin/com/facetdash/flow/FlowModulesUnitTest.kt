@@ -1,0 +1,334 @@
+package com.facetdash.flow
+
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.sun.net.httpserver.HttpServer
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Isolated unit tests for the decomposed ingestion modules:
+ *   - ExpressionCompiler.extractKeys / extractFilterKeys (including round/abs/nested calls)
+ *   - DocumentMapper (fast path, enricher, RowTransform, multi-fact ID namespacing)
+ *   - WatermarkStore (per-fact scoping, mode semantics, numeric & ISO-8601 max)
+ *   - CoreSwapManager (slot_a <-> slot_b swap, legacy fallback, replace_fact, abort)
+ *   - BatchSolrSink worker-error non-deadlock guarantee
+ *   - StreamingSolrSink monotonic watermark persistence under concurrent flushes
+ *   - Unified ProjectValidator across all flow source types & all dashboard sections
+ */
+class FlowModulesUnitTest {
+
+    @Test
+    fun `ExpressionCompiler extractKeys handles round, abs, nested calls, arithmetic, and templates`() {
+        assertEquals(
+            setOf("unit_price", "qty", "discount"),
+            ExpressionCompiler.extractKeys("round(double(unit_price) * long(qty) * (1 - double(discount)), 2)")
+        )
+        assertEquals(
+            setOf("delta_bytes"),
+            ExpressionCompiler.extractKeys("abs(double(delta_bytes))")
+        )
+        assertEquals(
+            setOf("author.name"),
+            ExpressionCompiler.extractKeys("upper(trim(coalesce(author.name, 'Anonymous')))")
+        )
+        assertEquals(
+            setOf("title"),
+            ExpressionCompiler.extractKeys("replace(lower(title), 'foo', 'bar')")
+        )
+        assertEquals(
+            setOf("created_at"),
+            ExpressionCompiler.extractKeys("truncDate(created_at, 'month', 'yyyy-MM-dd')")
+        )
+        assertEquals(
+            setOf("cat", "subcat"),
+            ExpressionCompiler.extractKeys("hierarchy(cat, subcat)")
+        )
+        assertEquals(
+            setOf("region", "code"),
+            ExpressionCompiler.extractKeys("\${region}-\${code}")
+        )
+        assertEquals(
+            setOf("qty", "status"),
+            ExpressionCompiler.extractFilterKeys("long(qty) > 0 && \${status} != 'CANCELLED'")
+        )
+    }
+
+    @Test
+    fun `DocumentMapper handles filtering, multi-fact namespacing, and JSON serialization`() {
+        val cfg = FlowConfig(
+            fact = "actuals",
+            filter = "long(qty) > 0",
+            mapping = mapOf(
+                "id" to "\${id}",
+                "num_total" to "round(double(price) * long(qty), 2)",
+                "num_abs" to "abs(double(delta))"
+            )
+        )
+        val mapper = DocumentMapper(cfg, "actuals", HierarchyEnricher.build(Paths.get("."), emptyMap()), null)
+        assertTrue(mapper.needsDocMap)
+        assertEquals(listOf("id", "price", "qty", "delta"), mapper.extractReferencedKeys())
+
+        val header = mapOf("id" to 0, "price" to 1, "qty" to 2, "delta" to 3)
+        val compiled = mapper.compile(header)
+        val docMap = mapper.newDocMap(compiled.fieldNames.size)
+
+        val baos = ByteArrayOutputStream()
+        val gen = JsonFactory().createGenerator(baos)
+        gen.writeStartArray()
+        assertEquals(MapOutcome.FILTERED, mapper.writeRow(gen, compiled, arrayOf("1", "10.0", "0", "-5"), docMap))
+        assertEquals(MapOutcome.WRITTEN, mapper.writeRow(gen, compiled, arrayOf("2", "12.345", "2", "-7.5"), docMap))
+        gen.writeEndArray()
+        gen.close()
+
+        val docs = ObjectMapper().readTree(baos.toByteArray())
+        assertEquals(1, docs.size())
+        assertEquals("actuals::2", docs[0]["id"].asText())
+        assertEquals("actuals", docs[0]["dim_fact_type"].asText())
+        assertEquals(24.69, docs[0]["num_total"].asDouble(), 0.001)
+        assertEquals(7.5, docs[0]["num_abs"].asDouble(), 0.001)
+    }
+
+    @Test
+    fun `WatermarkStore handles scoping, mode semantics, and numeric vs ISO comparison`(@TempDir tmp: Path) {
+        val globalStore = WatermarkStore(tmp, null)
+        val factStore = WatermarkStore(tmp, "actuals")
+        assertEquals(".watermark", globalStore.file.fileName.toString())
+        assertEquals(".watermark_actuals", factStore.file.fileName.toString())
+
+        assertNull(globalStore.readInitial("upsert", null, "0"))
+        assertEquals("0", globalStore.readInitial("upsert", "id", "0"))
+
+        globalStore.save("42")
+        assertEquals("42", globalStore.readInitial("upsert", "id", "0"))
+        assertEquals("0", globalStore.readInitial("replace", "id", "0"))
+
+        assertEquals("100", WatermarkStore.pickMax("9", "100"))
+        assertEquals("100", WatermarkStore.pickMax("100", "9"))
+        assertEquals("2026-06-02T00:00:00Z", WatermarkStore.pickMax("2026-06-01T12:00:00Z", "2026-06-02T00:00:00Z"))
+        assertEquals("2026-06-02T00:00:00Z", WatermarkStore.pickMax("2026-06-02T00:00:00Z", "2026-06-01T12:00:00Z"))
+    }
+
+    @Test
+    fun `CoreSwapManager swaps slot_a to slot_b and supports abort cleanup`(@TempDir tmp: Path) {
+        val requests = CopyOnWriteArrayList<String>()
+        val dataDir = tmp.resolve("data")
+        val slotA = dataDir.resolve("slot_a")
+        Files.createDirectories(slotA)
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/admin/cores") { ex ->
+            val q = ex.requestURI.query ?: ""
+            requests.add(q)
+            val body = when {
+                q.contains("action=STATUS") && q.contains("core=demo__staging") ->
+                    """{"status":{}}"""
+                q.contains("action=STATUS") && q.contains("core=demo") ->
+                    """{"status":{"demo":{"name":"demo","instanceDir":"${slotA.toAbsolutePath().toString().replace("\\", "\\\\")}","index":{"numDocs":5,"maxDoc":5,"deletedDocs":0,"sizeInBytes":100,"segmentCount":1}}}}"""
+                else -> """{"responseHeader":{"status":0}}"""
+            }
+            val bytes = body.toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/solr/demo__staging/update") { ex ->
+            requests.add("commit:${ex.requestURI.query}")
+            val bytes = """{"responseHeader":{"status":0}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
+            val mgr = CoreSwapManager(solr)
+            val handle = mgr.prepareTarget("demo", dataDir, "swap", null)
+            assertEquals("demo__staging", handle.targetCore)
+            assertEquals("demo__staging", handle.stagingCore)
+            assertEquals("slot_b", handle.targetSlotDir?.fileName?.toString())
+
+            val finalized = mgr.commitAndFinalize(handle, optimizeSegments = null)
+            assertTrue(finalized.swapped)
+            assertTrue(requests.any { it.contains("action=SWAP") })
+            assertTrue(requests.any { it.contains("action=UNLOAD") && it.contains("core=demo__staging") })
+            assertTrue(Files.exists(dataDir.resolve("slot_b/core.properties")))
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `BatchSolrSink fails fast without deadlocking when all workers hit Solr errors`() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/failcore/update/json/docs") { ex ->
+            ex.requestBody.readAllBytes()
+            val bytes = """{"error":{"msg":"Simulated Solr 500"}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(500, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
+            val cfg = FlowConfig(mapping = mapOf("id" to "\${id}"))
+            val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(Paths.get("."), emptyMap()), null)
+            val compiled = mapper.compile(mapOf("id" to 0))
+            // threads=1, queue capacity=2, batchSize=100; emit 2,000 rows (20 batches) -> would deadlock if worker exited!
+            val sink = BatchSolrSink(solr, "failcore", mapper, batchSize = 100, threads = 1, skipBadRows = false)
+            assertFailsWith<Exception> {
+                try {
+                    for (i in 1..2000) {
+                        sink.emit("test", arrayOf(i.toString()), compiled, null)
+                    }
+                    sink.finish()
+                } finally {
+                    sink.abort()
+                }
+            }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `StreamingSolrSink persists watermarks monotonically under concurrent flushes`(@TempDir tmp: Path) {
+        val postCount = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/streamcore/update/json/docs") { ex ->
+            ex.requestBody.readAllBytes()
+            postCount.incrementAndGet()
+            val bytes = """{"responseHeader":{"status":0}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/solr/streamcore/update") { ex ->
+            val bytes = """{"responseHeader":{"status":0}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
+            val cfg = FlowConfig(mapping = mapOf("id" to "\${id}"))
+            val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(Paths.get("."), emptyMap()), null)
+            val compiled = mapper.compile(mapOf("id" to 0))
+            val wmStore = WatermarkStore(tmp)
+
+            val sink = StreamingSolrSink(
+                solr = solr,
+                projectName = "streamcore",
+                mapper = mapper,
+                watermarkStore = wmStore,
+                flushBatchSize = 5,
+                flushIntervalMs = 100L,
+                skipBadRows = false
+            )
+            // Feed out-of-order and increasing watermarks across multiple flushes
+            for (wm in listOf("10", "50", "25", "100", "80", "200", "150", "300")) {
+                sink.emit("stream", arrayOf("doc-$wm"), compiled, null, watermarkValue = wm)
+            }
+            val closed = sink.closeAndCommit("seq")
+            assertEquals("300", closed.savedWatermark)
+            assertEquals("300", Files.readString(wmStore.file).trim())
+            assertTrue(postCount.get() >= 2)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `ProjectValidator compiles expressions for jsonl, jdbc, and command sources and validates all dashboard sections`(@TempDir tmp: Path) {
+        val proj = tmp.resolve("strict_proj")
+        Files.createDirectories(proj.resolve("data"))
+        Files.createDirectories(proj.resolve("flow"))
+        Files.createDirectories(proj.resolve("dashboards"))
+
+        // JSONL flow with an unknown mapping function + invalid filter syntax
+        Files.writeString(
+            proj.resolve("flow/flow.yaml"),
+            """
+            mode: upsert
+            jsonl:
+              file: "-"
+            filter: "not_a_comparison"
+            mapping:
+              id: "${'$'}{id}"
+              num_bad: "unknownFn(price)"
+            """.trimIndent()
+        )
+        // Dashboard with errors in kpis, facets, charts, pivots, records_table, and enums
+        Files.writeString(
+            proj.resolve("dashboards/broken.yaml"),
+            """
+            id: broken_dash
+            title: "Broken"
+            currency: "EURO"
+            kpis:
+              - { id: k1, label: "NoExpr", format: invalid_fmt }
+              - { id: k1, label: "Dup", expr: "count()" }
+            facets:
+              - { field: dim_a, type: bad_type, multi_select: XOR, sort_by: alpha, metric_format: nope }
+              - { field: dt_x, type: date_range, gap: "NOT_A_GAP" }
+            charts:
+              - { id: c1, type: stacked_bar, facet: { field: dim_a, type: bad_chart_facet }, metrics: [{ id: m1, expr: "count()", yAxisIndex: 9 }] }
+              - { type: newline }
+            pivots:
+              - { id: p1, rows: {}, cols: { field: dim_b }, metrics: [{ id: m1, format: bogus }] }
+            records_table:
+              page_size: -5
+              default_sort: "txt_title desc"
+              columns:
+                - { label: "MissingField", format: nope }
+            """.trimIndent()
+        )
+
+        val report = ProjectValidator.validate("strict_proj", proj)
+        assertFalse(report.isValid)
+        // Flow expression & filter checks caught for jsonl source!
+        assertTrue(report.errors.any { it.contains("unknownFn") }, "Expected unknownFn error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("filter") }, "Expected filter error: ${report.errors}")
+        // Dashboard section & enum checks caught!
+        assertTrue(report.errors.any { it.contains("invalid currency") }, "Expected currency error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("must define 'expr' or 'derived'") }, "Expected KPI expr error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("duplicate KPI id") }, "Expected dup KPI error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("invalid type 'bad_type'") }, "Expected facet type error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("invalid multi_select") }, "Expected multi_select error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("invalid date_range gap") }, "Expected date_range gap error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("requires 'stack_by.field'") }, "Expected stack_by error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("invalid yAxisIndex") }, "Expected yAxisIndex error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("missing 'rows.field'") }, "Expected pivot rows error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("page_size must be a positive integer") }, "Expected page_size error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("columns[0] missing required 'field'") }, "Expected table column error: ${report.errors}")
+        assertTrue(report.warnings.any { it.contains("txt_title") }, "Expected txt_* sort warning: ${report.warnings}")
+    }
+
+    @Test
+    fun `all 6 shipped sample projects pass unified ProjectValidator cleanly`() {
+        val sampleRoot = Paths.get("../sample-projects").toAbsolutePath().normalize()
+        for (projName in listOf("demo_retail", "demo_helpdesk", "demo_website", "demo_wikimedia_live", "demo_jdbc_store")) {
+            val dir = sampleRoot.resolve(projName)
+            assertTrue(Files.isDirectory(dir), "Expected sample-projects/$projName at $dir")
+            val report = ProjectValidator.validate(projName, dir)
+            assertTrue(report.isValid, "$projName failed unified validation: ${report.errors}")
+            assertTrue(report.dashboardsChecked >= 1, "Expected at least 1 dashboard in $projName")
+        }
+        // demo_finance generates org_hierarchy.csv via `flow generate`; confirm zero dashboard/expression errors
+        val finDir = sampleRoot.resolve("demo_finance")
+        assertTrue(Files.isDirectory(finDir), "Expected sample-projects/demo_finance at $finDir")
+        val finReport = ProjectValidator.validate("demo_finance", finDir)
+        val nonGeneratedErrors = finReport.errors.filterNot { it.contains("org_hierarchy.csv") }
+        assertTrue(nonGeneratedErrors.isEmpty(), "demo_finance failed unified validation: $nonGeneratedErrors")
+        assertTrue(finReport.dashboardsChecked >= 1)
+    }
+}

@@ -3,12 +3,12 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://facetda.sh/</loc>
-    <lastmod>2026-12-10</lastmod>
+    <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
       <image:loc>https://facetda.sh/assets/sales-explorer.png</image:loc>
-      <image:title>FacetDash Explorer — Faceted Search &amp; Analytics Workbench</image:title>
+      <image:title>FacetDash Explorer — Faceted Search &amp; Visual Analytics Workbench</image:title>
     </image:image>
     <image:image>
       <image:loc>https://facetda.sh/assets/finance-multifact.png</image:loc>
@@ -24,7 +24,15 @@
     </image:image>
     <image:image>
       <image:loc>https://facetda.sh/assets/yaml-editor.png</image:loc>
-      <image:title>FacetDash In-Browser YAML Dashboard Editor with Contextual Autocomplete</image:title>
+      <image:title>FacetDash Lightweight In-Browser YAML Dashboard Drawer with Contextual Autocomplete</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://facetda.sh/assets/helpdesk-nl.png</image:loc>
+      <image:title>FacetDash Dutch Helpdesk Dashboard with Partial-Word Search Highlighting</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://facetda.sh/assets/brand-deep-dive.png</image:loc>
+      <image:title>FacetDash SKU Rollup View with Donut Chart, Bar Chart, and 2D Pivot Matrix</image:title>
     </image:image>
   </url>
 </urlset>

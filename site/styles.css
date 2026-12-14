@@ -31,6 +31,11 @@ body {
 
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
 img { max-width: 100%; height: auto; display: block; }
 
 code {
@@ -212,6 +217,12 @@ code {
   font-size: 15.5px;
 }
 
+.section-note {
+  margin: 24px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
 /* Plain 2-column overview */
 .plain-grid {
   display: grid;
@@ -323,6 +334,7 @@ code {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   padding: 8px 12px;
   background: var(--warm-tint);
   border-bottom: 1px solid var(--border);
@@ -348,6 +360,8 @@ code {
   border-color: var(--border-strong);
 }
 .copy-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   background: var(--surface);
   color: var(--ink-soft);
   border: 1px solid var(--border-strong);

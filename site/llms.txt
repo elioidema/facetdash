@@ -1,16 +1,22 @@
 # FacetDash
 
-> Open-source, portable faceted search and real-time analytics workbench powered by Apache Solr 9.11 and a zero-build YAML dashboard UI. Runs in a single JDK 21 process with zero Docker, Node.js, or Python required.
+> Open-source, portable faceted search and visual analytics workbench powered by Apache Solr 9.11 and a zero-build YAML UI. Runs in a single JDK 21 process — no Docker, Node.js, or Python required.
 
 - Website: https://facetda.sh/
 - Repository: https://github.com/elioidema/facetdash
-- License: Apache License 2.0 (https://github.com/elioidema/facetdash/blob/master/LICENSE)
-- Releases: https://github.com/elioidema/facetdash/releases
+- Manifesto: https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md
 - Documentation: https://github.com/elioidema/facetdash#readme
+- Releases: https://github.com/elioidema/facetdash/releases
+- License: Apache License 2.0 (https://github.com/elioidema/facetdash/blob/master/LICENSE)
 
-## Core Capabilities
-- **Portable Two-Folder Layout**: `engine/` (Apache Solr 9.11 + Jetty + Explorer UI + `flow` CLI) and `projects/` (data, ingestion YAML, dashboards) using relative paths.
-- **Multi-Source Ingestion (`flow` CLI)**: CSV, JSONL, SQL/JDBC (PostgreSQL, MySQL, Oracle, SQL Server, H2, DuckDB, SQLite with incremental `TIMESTAMP` high-watermarks and `${flow_dir}` paths), and live REST API / SSE streaming via JSONL-over-stdio (`--stdin`, `--stream`, `command:`).
-- **Multi-Fact (Mixed-Grain) Analytics**: Combine fact tables at different grains (e.g., daily transactions + monthly budgets) in one Solr core with shared `flow/hierarchies.yaml` (`calendar` + CSV `lookup`), fact-scoped filter rewriting, `count(<field>)`, and `mode: replace_fact` reloads.
-- **Interactive Dashboards in YAML**: Multi-select OR/AND facets, drill-down hierarchies, partial-word full-text search, `SUM`/`AVG`/`P95`/`distinct()`/ratios, SKU/invoice rollups, click-to-filter ECharts visualizations, 2D pivot heatmaps, English & Dutch UI localization, and an in-browser YAML editor with contextual autocomplete.
-- **Six Built-In Sample Projects**: `demo_retail` (5M benchmark), `demo_finance` (multi-fact actuals vs. budget), `demo_wikimedia_live` (live Wikimedia SSE stream), `demo_jdbc_store` (7-table H2 incremental SQL sync), `demo_helpdesk` (Dutch i18n + partial-word search), and `demo_website` (web traffic).
+## Core Pillars
+- **Search-First Interactive Analytics**: Multi-select OR/AND facets, multi-select drill-down hierarchies, partial-word full-text search with highlighting, KPIs (`SUM`, `AVG`, `P95`, `distinct()`, `count(<field>)`, binary `derived` expressions, `% of total`), SKU/invoice rollups, interactive ECharts visuals, and clickable 2D pivot heatmaps — queried directly from Solr with zero middleware.
+- **Zero-Friction Portability**: One runtime (JDK 21), one Jetty process, two folders (`engine/` and `projects/`) with strictly relative paths (`${flow_dir}` for embedded DBs). Copy a folder across Windows, Linux, and macOS untouched.
+- **Effortless, Declarative Front-End**: Plain Git-friendly YAML dashboards backed by predictable field prefixes (`dim_*`, `num_*`, `int_*`, `dt_*`, `hier_*`, `bool_*`, `txt_*`), a zero-build Preact + ECharts ESM UI, EN/NL localization, and a lightweight in-browser YAML drawer with contextual autocomplete.
+- **Lightweight Loader, Not an ETL Engine**: The bundled `flow` CLI loads clean CSV, JSONL, stdin pipes, simple SQL/JDBC queries with incremental `TIMESTAMP` watermarks, and stdio `command:` plugins, with atomic `swap` and single-fact `replace_fact` reloads. Heavy extraction and orchestration belong upstream — pipe clean JSONL in or POST directly to Solr.
+- **Multi-Fact (Mixed-Grain) Analytics**: Combine fact tables at different grains (e.g., daily actuals + monthly budgets) in one Solr core via shared `flow/hierarchies.yaml` (`calendar` + CSV/inline `lookup`), automatic fact-scoped filter rewriting, and ancestor pinning.
+- **Six Built-In Sample Projects**: `demo_retail` (5M benchmark), `demo_finance` (multi-fact actuals vs. budget), `demo_wikimedia_live` (live Wikimedia SSE stream), `demo_jdbc_store` (7-table embedded H2 incremental SQL sync), `demo_helpdesk` (Dutch i18n + partial-word search), and `demo_website` (web traffic).
+
+## Scope & Non-Goals
+- Designed for local exploration, desktop sharing, and small trusted-network teams (behind a reverse proxy with TLS/auth when exposed).
+- Intentionally **not** an ETL/ELT platform (use DuckDB, Python, SQL, `dlt`, or Airbyte upstream), **not** an enterprise multi-tenant BI suite, **not** a heavyweight browser IDE, and **not** a primary database (Solr cores are disposable, rebuildable read projections).

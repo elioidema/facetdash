@@ -1,0 +1,204 @@
+import { html } from "../../vendor/htm-preact.mjs";
+import { formatValue } from "../metrics.js";
+import { SUPPORTED_LANGUAGES, localizeText } from "../i18n/index.js";
+import { formatDashboardName } from "../nav-reducer.js";
+
+export function TopBar({
+  project,
+  projects,
+  dashFile,
+  dashboards,
+  dashboard,
+  navState,
+  engineConfig,
+  flowFiles,
+  result,
+  roundTripMs,
+  lang,
+  formatOpts,
+  t,
+  searchDraft,
+  suggestions,
+  isDirty,
+  showToolsMenu,
+  editorTarget,
+  toolsMenuRef,
+  onSelectProject,
+  onSelectDashboard,
+  onSearchInput,
+  onSearchSubmit,
+  onCancelTypeahead,
+  onDismissSuggestions,
+  onSelectTypeaheadDim,
+  onSelectTypeaheadTitle,
+  onToggleRollup,
+  onToggleToolsMenu,
+  onOpenDashboardYaml,
+  onOpenFlowYaml,
+  onSelectLanguage,
+  onToggleSolrQuery,
+  onCloseToolsMenu,
+}) {
+  return html`
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="favicon.svg" alt="FacetDash" />
+        <span>FacetDash</span>
+      </div>
+
+      <select value=${project} onChange=${(e) => onSelectProject(e.target.value)} title=${t("topbar.projectTitle")}>
+        ${projects.map((p) => html`
+          <option value=${p.name}>${p.name} (${t("topbar.docsCount", { n: formatValue(p.numDocs, "integer", formatOpts) })})</option>
+        `)}
+      </select>
+
+      ${dashboards.length > 0 && html`
+        <select value=${dashFile} onChange=${(e) => onSelectDashboard(e.target.value)} title=${t("topbar.dashboardTitle")}>
+          ${dashboards.map((f) => html`<option value=${f}>${formatDashboardName(f)}</option>`)}
+        </select>
+      `}
+
+      <form class="search-form" onSubmit=${onSearchSubmit}>
+        <div class="search-wrap">
+          <input
+            class="search-input"
+            type="text"
+            value=${searchDraft}
+            onInput=${(e) => onSearchInput(e.target.value)}
+            onKeyDown=${(e) => { if (e.key === "Escape") onCancelTypeahead(); }}
+            onBlur=${() => setTimeout(onDismissSuggestions, 180)}
+            placeholder=${localizeText(dashboard?.default_search?.placeholder, lang, t("topbar.searchPlaceholder"))}
+          />
+          ${suggestions && html`
+            <div class="typeahead-menu" onMouseDown=${(e) => e.preventDefault()}>
+              ${suggestions.dims.length > 0 && html`
+                <div class="ta-section">${t("typeahead.refinements")}</div>
+                ${suggestions.dims.map((d) => html`
+                  <div class="ta-item" onClick=${() => onSelectTypeaheadDim(d.field, d.val)}>
+                    <span><span class="ta-badge">${d.label}</span> ${d.val}</span>
+                    <span class="ta-count">${formatValue(d.count, "integer", formatOpts)}</span>
+                  </div>
+                `)}
+              `}
+              ${suggestions.titles.length > 0 && html`
+                <div class="ta-section">${t("typeahead.records")}</div>
+                ${suggestions.titles.map((titleText) => html`
+                  <div class="ta-item" onClick=${() => onSelectTypeaheadTitle(titleText)}>
+                    <span>${titleText}</span>
+                  </div>
+                `)}
+              `}
+            </div>
+          `}
+        </div>
+        <button type="submit" class="btn btn-primary">${t("topbar.searchBtn")}</button>
+      </form>
+
+      ${dashboard?.default_rollup && html`
+        <label class="rollup-toggle" title=${localizeText(dashboard.default_rollup.label, lang, t("topbar.rollupDefault"))}>
+          <input
+            type="checkbox"
+            role="switch"
+            checked=${Boolean(navState?.rollup)}
+            onChange=${(e) => onToggleRollup(e.target.checked)}
+          />
+          <span class="toggle-track" aria-hidden="true">
+            <span class="toggle-thumb"></span>
+          </span>
+          <span class="toggle-label">${localizeText(dashboard.default_rollup.label, lang, t("topbar.rollupDefault"))}</span>
+        </label>
+      `}
+
+      ${(dashboard || project) && html`
+        <div class="topbar-menu-wrap" ref=${toolsMenuRef}>
+          <button
+            type="button"
+            class="icon-menu-btn ${showToolsMenu ? "open" : ""}"
+            onClick=${onToggleToolsMenu}
+            title=${t("topbar.toolsTitle")}
+            aria-haspopup="menu"
+            aria-expanded=${showToolsMenu}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="8" cy="3" r="1.4" />
+              <circle cx="8" cy="8" r="1.4" />
+              <circle cx="8" cy="13" r="1.4" />
+            </svg>
+            ${isDirty && html`<span class="menu-dirty-dot" title=${t("topbar.unsavedTooltip")}></span>`}
+          </button>
+
+          ${showToolsMenu && html`
+            <div class="topbar-menu" role="menu">
+              ${dashboard && html`
+                <button
+                  type="button"
+                  class="topbar-menu-item"
+                  role="menuitem"
+                  onClick=${onOpenDashboardYaml}
+                >
+                  <span>${t("topbar.dashboardYaml")}</span>
+                  ${isDirty && html`<span class="menu-badge-dirty">${t("topbar.unsaved")}</span>`}
+                </button>
+              `}
+              ${project && engineConfig?.expose_flow_yaml === true && flowFiles.map((fName) => html`
+                <button
+                  key=${fName}
+                  type="button"
+                  class="topbar-menu-item"
+                  role="menuitem"
+                  onClick=${() => onOpenFlowYaml(fName)}
+                >
+                  <span>${t("topbar.datasetYaml")}</span>
+                  <span class="menu-meta">${fName}</span>
+                </button>
+              `)}
+              <div class="topbar-menu-sep"></div>
+              <div class="topbar-menu-row">
+                <span>${t("topbar.language")}</span>
+                <div class="lang-pills">
+                  ${SUPPORTED_LANGUAGES.map((opt) => html`
+                    <button
+                      key=${opt.code}
+                      type="button"
+                      class="lang-pill ${lang === opt.code ? "active" : ""}"
+                      onClick=${() => onSelectLanguage(opt.code)}
+                      title=${opt.label}
+                    >
+                      ${opt.short}
+                    </button>
+                  `)}
+                </div>
+              </div>
+              <div class="topbar-menu-sep"></div>
+              ${result && html`
+                <button
+                  type="button"
+                  class="topbar-menu-item"
+                  role="menuitem"
+                  onClick=${onToggleSolrQuery}
+                >
+                  <div>
+                    <div>${t("topbar.solrQuery")}</div>
+                    <div class="menu-sub">${t("topbar.solrQueryTiming", { solr: result.qTime, total: roundTripMs })}</div>
+                  </div>
+                  ${editorTarget?.mode === "solr_query" && html`<span class="menu-check">✓</span>`}
+                </button>
+              `}
+              <a
+                class="topbar-menu-item topbar-menu-link"
+                role="menuitem"
+                href="/solr/"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick=${onCloseToolsMenu}
+              >
+                <span>${t("topbar.solrConsole")}</span>
+                <span class="menu-meta" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          `}
+        </div>
+      `}
+    </header>
+  `;
+}

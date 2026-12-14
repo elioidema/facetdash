@@ -112,8 +112,10 @@ test("switching projects never loads a stale dashboard filename from the previou
   }
   assert.deepEqual(requestedUrls, ["/projects/demo_helpdesk/dashboards/sla_en_teams.yaml"]);
 
-  // Regression guard: confirm app.js uses selectProject and shouldLoadDashboard
+  // Regression guard: confirm app.js wires selectProject into TopBar and guards dashboard loading
   const appSrc = fs.readFileSync(appJsPath, "utf8");
-  assert.ok(appSrc.includes("onChange=${(e) => selectProject(e.target.value)}"), "Project dropdown must call selectProject");
+  const topBarSrc = fs.readFileSync(path.join(path.dirname(appJsPath), "components", "TopBar.js"), "utf8");
+  assert.ok(appSrc.includes("onSelectProject=${selectProject}"), "App must wire selectProject into TopBar");
+  assert.ok(topBarSrc.includes("onChange=${(e) => onSelectProject(e.target.value)}"), "TopBar project dropdown must call onSelectProject");
   assert.ok(appSrc.includes("if (!shouldLoadDashboard(project, dashFile, dashboards)) return;"), "Dashboard effect must guard with shouldLoadDashboard");
 });

@@ -16,6 +16,9 @@ export default {
   "topbar.solrQueryTiming": "Solr {solr}ms · Total {total}ms",
   "topbar.solrConsole": "Solr Admin Console",
   "topbar.language": "Language",
+  "topbar.refresh": "Refresh",
+  "topbar.refreshTooltip": "Reload data from Solr",
+  "topbar.unsavedConfirm": "You have unsaved dashboard YAML changes. Discard them and continue?",
 
   // Typeahead
   "typeahead.refinements": "Matching Refinements",

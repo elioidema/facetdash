@@ -16,6 +16,9 @@ export default {
   "topbar.solrQueryTiming": "Solr {solr}ms · Totaal {total}ms",
   "topbar.solrConsole": "Solr-beheerconsole",
   "topbar.language": "Taal",
+  "topbar.refresh": "Vernieuwen",
+  "topbar.refreshTooltip": "Gegevens opnieuw laden uit Solr",
+  "topbar.unsavedConfirm": "U heeft niet-opgeslagen wijzigingen in het dashboard-YAML. Wijzigingen verwerpen en doorgaan?",
 
   // Typeahead
   "typeahead.refinements": "Overeenkomende filters",

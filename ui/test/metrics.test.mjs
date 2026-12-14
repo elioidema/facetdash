@@ -38,6 +38,7 @@ test("formatValue formats currencies, compact scales, negatives, integers, dates
   assert.ok(formatValue(42.5, "currency_full", eur).includes("€"));
   assert.equal(formatValue(0.3456, "percent", eur), "34.6%");
   assert.equal(formatValue("2026-05-12T10:00:00Z", "date", eur), "2026-05-12");
+  assert.equal(formatValue("2026-05-12T10:45:30Z", "datetime", eur), "2026-05-12 10:45");
   assert.equal(formatValue(-2_500_000, "number", eur), "-2.50M");
   assert.equal(formatValue(1234.6, "integer", eur), "1,235");
   assert.equal(getCurrencySymbol("USD", "en-US"), "$");

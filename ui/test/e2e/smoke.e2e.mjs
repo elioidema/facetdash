@@ -104,6 +104,29 @@ test("demo_retail loads KPIs, ECharts canvases, facet filtering, pivot clicks, a
   await facetClearBtn.click();
   await page.waitForFunction(() => document.querySelectorAll(".breadcrumbs .chip").length === 0, null, { timeout: 10000 });
 
+  // Sidebar searchable: true facet filter uses Solr classic facet.contains and narrows visible buckets
+  const searchableInput = page.locator(".facet-search").first();
+  if ((await searchableInput.count()) > 0) {
+    const parentCard = page.locator(".facet-card:has(.facet-search)").first();
+    const initialLabels = (await parentCard.locator(".facet-label").allTextContents()).map((s) => s.trim()).filter(Boolean);
+    const needle = initialLabels[0]?.slice(0, 4) || "";
+    if (needle.length >= 2) {
+      await searchableInput.fill(needle);
+      await page.waitForFunction(
+        ({ q }) => {
+          const card = document.querySelector(".facet-card:has(.facet-search)");
+          if (!card) return false;
+          const labels = [...card.querySelectorAll(".facet-label")].map((el) => (el.textContent || "").trim().toLowerCase());
+          return labels.length > 0 && labels.every((l) => l.includes(q.toLowerCase()));
+        },
+        { q: needle },
+        { timeout: 10000 }
+      );
+      await searchableInput.fill("");
+      await page.waitForTimeout(300);
+    }
+  }
+
   // Click a 2D pivot heatmap cell -> filters both row & column dimensions
   const pivotCells = page.locator(".pivot-cell");
   if ((await pivotCells.count()) > 0) {

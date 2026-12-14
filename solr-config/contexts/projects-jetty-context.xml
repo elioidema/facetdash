@@ -25,7 +25,7 @@
       <Call name="addRule">
         <Arg>
           <New class="org.eclipse.jetty.rewrite.handler.RewriteRegexRule">
-            <Set name="regex">^(/projects)?/[^/]+/flow/[^/]+\.ya?ml$</Set>
+            <Set name="regex">^(/projects)?/[^/]+/flow(/|/[^/]+\.ya?ml)?$</Set>
             <Set name="replacement">$0</Set>
             <Set name="terminating">true</Set>
           </New>

@@ -32,6 +32,8 @@ export function TopBar({
   onSelectTypeaheadDim,
   onSelectTypeaheadTitle,
   onToggleRollup,
+  onRefresh,
+  loading,
   onToggleToolsMenu,
   onOpenDashboardYaml,
   onOpenFlowYaml,
@@ -107,6 +109,22 @@ export function TopBar({
           </span>
           <span class="toggle-label">${localizeText(dashboard.default_rollup.label, lang, t("topbar.rollupDefault"))}</span>
         </label>
+      `}
+
+      ${(dashboard || project) && html`
+        <button
+          type="button"
+          class="icon-menu-btn"
+          onClick=${onRefresh}
+          disabled=${loading}
+          title=${t("topbar.refreshTooltip")}
+          aria-label=${t("topbar.refresh")}
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.4-3.7" />
+            <path d="M13.5 2.5v3h-3" />
+          </svg>
+        </button>
       `}
 
       ${(dashboard || project) && html`

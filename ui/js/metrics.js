@@ -97,6 +97,10 @@ export function formatValue(val, fmt = "number", opts = null) {
       return `${(Number(val) * 100).toFixed(1)}%`;
     case "date":
       return String(val).slice(0, 10);
+    case "datetime": {
+      const s = String(val);
+      return s.length >= 16 && s.includes("T") ? s.slice(0, 16).replace("T", " ") : s.slice(0, 16);
+    }
     case "number": {
       const n = Number(val);
       const abs = Math.abs(n);

@@ -19,6 +19,7 @@ import {
   isColumnSortable,
   parseSolrDateGap,
   addSolrDateGap,
+  defaultDateRangeBounds,
   formatDateBucketLabel,
   parseCustomRange,
 } from "../js/solr-compiler.js";
@@ -483,20 +484,42 @@ test("multi-select hierarchy supports sibling/cross-branch selection, ancestor/d
   );
 });
 
-test("searchable terms facets use native Solr contains + containsIgnoreCase instead of top-250 client slicing", () => {
+test("searchable terms facets use Solr classic facet.contains (not unsupported JSON Facet contains) and parse facet_counts", () => {
   const dash = {
     id: "search_facet",
     facets: [
-      { field: "dim_user", label: "User", type: "terms", limit: 15, searchable: true },
+      { field: "dim_user", label: "User", type: "terms", limit: 15, searchable: true, metric: "sum(num_sales)" },
     ],
   };
   const state = createInitialState(dash);
   state.facetSearch = { dim_user: "alice" };
-  const { solrPayload } = compileSolrQuery(dash, state);
+  const { solrPayload, derivedMap } = compileSolrQuery(dash, state);
   const f = solrPayload.facet.f_dim_user;
-  assert.equal(f.contains, "alice");
-  assert.equal(f.containsIgnoreCase, true);
-  assert.equal(f.limit, 15);
+  assert.equal(f.contains, undefined, "JSON Facet terms must not emit unsupported contains key");
+  assert.equal(f.containsIgnoreCase, undefined, "JSON Facet terms must not emit unsupported containsIgnoreCase key");
+  assert.equal(solrPayload.params.facet, "true");
+  assert.deepEqual(solrPayload.params["facet.field"], ["{!ex=dim_user}dim_user"]);
+  assert.equal(solrPayload.params["f.dim_user.facet.contains"], "alice");
+  assert.equal(solrPayload.params["f.dim_user.facet.contains.ignoreCase"], "true");
+
+  const parsed = parseSolrResponse(
+    dash,
+    {
+      response: { numFound: 50, docs: [] },
+      facets: { count: 50, f_dim_user: { buckets: [{ val: "Alice Smith", count: 12, m: 450 }] } },
+      facet_counts: { facet_fields: { dim_user: ["Alice Smith", 12, "MaliceBot", 3] } },
+    },
+    derivedMap,
+    state,
+    getFormatOptions(dash, {})
+  );
+  assert.deepEqual(
+    parsed.facets[0].buckets.map((b) => ({ val: b.val, count: b.count, metricVal: b.metricVal })),
+    [
+      { val: "Alice Smith", count: 12, metricVal: 450 },
+      { val: "MaliceBot", count: 3, metricVal: null },
+    ]
+  );
 });
 
 test("date gap helpers handle daily, weekly, monthly, quarterly, yearly, and hourly gaps accurately", () => {
@@ -546,9 +569,10 @@ test("chart date_range and numeric range support exclude_self, fallback bounds, 
   const state = createInitialState(dash);
   const { solrPayload, derivedMap } = compileSolrQuery(dash, state);
 
-  // Fallback bounds & exclude_self domain
-  assert.equal(solrPayload.facet.c_daily_edits.start, "2025-01-01T00:00:00Z");
-  assert.equal(solrPayload.facet.c_daily_edits.end, "2027-01-01T00:00:00Z");
+  // Dynamic fallback bounds (relative to current UTC year) & exclude_self domain
+  const expectedDates = defaultDateRangeBounds();
+  assert.equal(solrPayload.facet.c_daily_edits.start, expectedDates.start);
+  assert.equal(solrPayload.facet.c_daily_edits.end, expectedDates.end);
   assert.equal(solrPayload.facet.c_daily_edits.gap, "+1DAY");
   assert.deepEqual(solrPayload.facet.c_daily_edits.domain, { excludeTags: "dt_event" });
 

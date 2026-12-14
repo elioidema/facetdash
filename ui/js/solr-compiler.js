@@ -95,6 +95,14 @@ export function addSolrDateGap(isoStart, gap = "+1MONTH") {
   return d.toISOString();
 }
 
+export function defaultDateRangeBounds(now = new Date()) {
+  const year = now.getUTCFullYear();
+  return {
+    start: `${year - 2}-01-01T00:00:00Z`,
+    end: `${year + 1}-01-01T00:00:00Z`,
+  };
+}
+
 export function formatDateBucketLabel(isoStr, gap = "+1MONTH") {
   const s = String(isoStr || "");
   const { unit } = parseSolrDateGap(gap);
@@ -561,7 +569,10 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
     };
   }
 
-  // 3. Guided Navigation Sidebar Facets (defaults: type=terms, multi_select=OR except hierarchy=AND)
+  // 3. Guided Navigation Sidebar Facets (defaults: type=terms, multi_select=OR)
+  const classicFacetFields = [];
+  const classicFacetParams = {};
+  const defaultDates = defaultDateRangeBounds();
   for (const f of dashboard.facets || []) {
     const key = `f_${f.field}`;
     const fType = f.type || "terms";
@@ -601,8 +612,8 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
       const obj = {
         type: "range",
         field: f.field,
-        start: f.start ?? (f.type === "date_range" ? "2025-01-01T00:00:00Z" : 0),
-        end: f.end ?? (f.type === "date_range" ? "2027-01-01T00:00:00Z" : 2500),
+        start: f.start ?? (f.type === "date_range" ? defaultDates.start : 0),
+        end: f.end ?? (f.type === "date_range" ? defaultDates.end : 2500),
         gap: f.gap ?? (f.type === "date_range" ? "+6MONTHS" : 500),
         mincount: 1,
       };
@@ -619,14 +630,24 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
         mincount: 1,
         sort: sortClause,
       };
-      if (searchStr) {
-        obj.contains = searchStr;
-        obj.containsIgnoreCase = true;
-      }
       if (excludeTag) obj.domain = { excludeTags: excludeTag };
       if (subFacet) obj.facet = subFacet;
       facet[key] = obj;
+
+      // Solr 9.11 JSON Facet terms does not support `contains`; use classic facet.contains
+      // on the same /query request for full-cardinality case-insensitive substring matching.
+      if (searchStr) {
+        classicFacetFields.push(excludeTag ? `{!ex=${excludeTag}}${f.field}` : f.field);
+        classicFacetParams[`f.${f.field}.facet.contains`] = searchStr;
+        classicFacetParams[`f.${f.field}.facet.contains.ignoreCase`] = "true";
+        classicFacetParams[`f.${f.field}.facet.limit`] = limit;
+        classicFacetParams[`f.${f.field}.facet.mincount`] = 1;
+      }
     }
+  }
+  if (classicFacetFields.length > 0) {
+    classicFacetParams.facet = "true";
+    classicFacetParams["facet.field"] = classicFacetFields;
   }
 
   // 4. Dashboard Charts (supports line, bar, horizontal_bar, pie, donut, stacked_bar, stacked_area, and type: newline breaks)
@@ -658,8 +679,8 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
       const obj = {
         type: "range",
         field: cf.field,
-        start: cf.start ?? (cf.type === "date_range" ? "2025-01-01T00:00:00Z" : 0),
-        end: cf.end ?? (cf.type === "date_range" ? "2027-01-01T00:00:00Z" : 2500),
+        start: cf.start ?? (cf.type === "date_range" ? defaultDates.start : 0),
+        end: cf.end ?? (cf.type === "date_range" ? defaultDates.end : 2500),
         gap: cf.gap ?? (cf.type === "date_range" ? "+1MONTH" : 500),
         mincount: 1,
         facet: subFacet,
@@ -717,7 +738,7 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
   const pageSize = dashboard.records_table?.page_size || 25;
   const searchQuery = buildSearchQuery(state.q, dashboard.curation?.synonyms);
 
-  const params = { fq };
+  const params = { fq, ...classicFacetParams };
   const bq = [...(dashboard.curation?.boost_queries || [])];
   for (const pinId of dashboard.curation?.pin_ids || []) {
     bq.push(`id:"${escapeSolrValue(pinId)}"^10000`);
@@ -842,9 +863,12 @@ export function parseSolrResponse(dashboard, raw, derivedMap, state = null, form
   });
 
   // Parse Sidebar Facets
+  const classicFacetCounts = raw.facet_counts?.facet_fields || {};
   const facets = (dashboard.facets || []).map((f) => {
     const rawF = facetsRaw[`f_${f.field}`] || {};
     const searchNeedle = state?.facetSearch?.[f.field]?.trim()?.toLowerCase() || "";
+    const classicPairs = searchNeedle && (!f.type || f.type === "terms") ? classicFacetCounts[f.field] : null;
+
     let buckets = (rawF.buckets || []).map((b) => {
       let label = String(b.val);
       if (f.type === "hierarchy") {
@@ -865,12 +889,27 @@ export function parseSolrResponse(dashboard, raw, derivedMap, state = null, form
         metricVal: b.m !== undefined ? readMetricVal(b.m) : null,
       };
     });
-    const isClientFiltered = Boolean(searchNeedle) && f.type && f.type !== "terms";
-    if (isClientFiltered) {
+
+    if (Array.isArray(classicPairs)) {
+      const metricByVal = new Map(buckets.map((b) => [String(b.val), b.metricVal]));
+      const matched = [];
+      for (let i = 0; i < classicPairs.length; i += 2) {
+        const val = String(classicPairs[i]);
+        const count = Number(classicPairs[i + 1]);
+        matched.push({
+          val,
+          label: val,
+          count,
+          metricVal: metricByVal.has(val) ? metricByVal.get(val) : null,
+        });
+      }
+      buckets = matched;
+    } else if (searchNeedle) {
       buckets = buckets.filter((b) => b.label.toLowerCase().includes(searchNeedle));
     }
+
     const maxMetric = buckets.reduce((acc, b) => Math.max(acc, Number(b.metricVal ?? b.count ?? 0)), 0);
-    const numBuckets = isClientFiltered ? buckets.length : (rawF.numBuckets ?? buckets.length);
+    const numBuckets = searchNeedle ? buckets.length : (rawF.numBuckets ?? buckets.length);
     return { def: f, buckets, maxMetric, numBuckets };
   });
 

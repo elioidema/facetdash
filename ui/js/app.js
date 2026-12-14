@@ -84,6 +84,7 @@ function App() {
   const [exporting, setExporting] = useState(false);
   const [flowFiles, setFlowFiles] = useState(["flow.yaml"]);
   const [factMap, setFactMap] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   const debounceTimers = useRef({});
   const taTimer = useRef(null);
@@ -119,7 +120,20 @@ function App() {
     setSuggestions(null);
   }, []);
 
-  const selectProject = useCallback((nextProject) => {
+  const lang = useMemo(
+    () => resolveLanguage(dashboard, engineConfig, userLang),
+    [dashboard, engineConfig, userLang]
+  );
+
+  const t = useMemo(() => createTranslator(lang), [lang]);
+
+  const confirmDiscardIfDirty = useCallback(() => {
+    if (!isDirty) return true;
+    return window.confirm(t("topbar.unsavedConfirm"));
+  }, [isDirty, t]);
+
+  const selectProject = useCallback((nextProject, { force = false } = {}) => {
+    if (!force && nextProject !== project && !confirmDiscardIfDirty()) return;
     cancelTypeahead();
     setProject(nextProject);
     setDashboards([]);
@@ -132,34 +146,19 @@ function App() {
     setFactMap(null);
     setFlowFiles(["flow.yaml"]);
     setEditorTarget(null);
-  }, [cancelTypeahead]);
+  }, [cancelTypeahead, confirmDiscardIfDirty, project]);
 
-  // 2. Discover dashboards, flow YAML files, indexed schema fields, and multi-fact field map
+  const selectDashboard = useCallback((nextDash) => {
+    if (nextDash === dashFile) return;
+    if (!confirmDiscardIfDirty()) return;
+    setDashFile(nextDash);
+  }, [confirmDiscardIfDirty, dashFile]);
+
+  // 2a. Discover dashboards, indexed schema fields, and multi-fact field map (independent of engineConfig)
   useEffect(() => {
     if (!project) return;
     let cancelled = false;
     setError(null);
-    setFlowError(null);
-    if (engineConfig?.expose_flow_yaml === true) {
-      listFlowFiles(project)
-        .then((files) => {
-          if (cancelled) return;
-          setFlowFiles(files);
-          const primaryFlow = files.includes("flow.yaml") ? "flow.yaml" : files[0];
-          return loadFlowYaml(project, primaryFlow).then((txt) => {
-            if (!cancelled) setFlowYamlText(txt);
-          });
-        })
-        .catch((e) => {
-          if (!cancelled) {
-            setFlowYamlText("");
-            setFlowError(e.message);
-          }
-        });
-    } else {
-      setFlowFiles([]);
-      setFlowYamlText("");
-    }
     listSchemaFields(project)
       .then((fields) => {
         if (cancelled) return;
@@ -185,6 +184,34 @@ function App() {
       })
       .catch((e) => { if (!cancelled) setError(e.message); });
 
+    return () => { cancelled = true; };
+  }, [project]);
+
+  // 2b. Optionally discover flow/*.yaml ONLY when expose_flow_yaml: true in engine/config.yaml
+  useEffect(() => {
+    if (!project) return;
+    let cancelled = false;
+    setFlowError(null);
+    if (engineConfig?.expose_flow_yaml === true) {
+      listFlowFiles(project)
+        .then((files) => {
+          if (cancelled) return;
+          setFlowFiles(files);
+          const primaryFlow = files.includes("flow.yaml") ? "flow.yaml" : files[0];
+          return loadFlowYaml(project, primaryFlow).then((txt) => {
+            if (!cancelled) setFlowYamlText(txt);
+          });
+        })
+        .catch((e) => {
+          if (!cancelled) {
+            setFlowYamlText("");
+            setFlowError(e.message);
+          }
+        });
+    } else {
+      setFlowFiles([]);
+      setFlowYamlText("");
+    }
     return () => { cancelled = true; };
   }, [project, engineConfig?.expose_flow_yaml]);
 
@@ -215,7 +242,7 @@ function App() {
         initialYamlParam.current = null;
         if (yamlParam === "dashboard") {
           setEditorTarget({ mode: "dashboard", title: `Full Dashboard (${dashFile})` });
-        } else if (yamlParam === "flow") {
+        } else if (yamlParam === "flow" && engineConfig?.expose_flow_yaml === true) {
           setEditorTarget({ mode: "flow", title: "Dataset Mapping (flow.yaml)" });
         } else if (yamlParam && yamlParam.includes(":")) {
           const [sec, idxStr] = yamlParam.split(":");
@@ -240,7 +267,7 @@ function App() {
       if (parsed.project && parsed.project !== project) {
         pendingUrlNav.current = parsed.nav;
         initialUrl.current.dashFile = parsed.dashFile;
-        selectProject(parsed.project);
+        selectProject(parsed.project, { force: true });
       } else if (parsed.dashFile && parsed.dashFile !== dashFile) {
         pendingUrlNav.current = parsed.nav;
         setDashFile(parsed.dashFile);
@@ -273,12 +300,24 @@ function App() {
     };
   }, [showToolsMenu]);
 
-  const lang = useMemo(
-    () => resolveLanguage(dashboard, engineConfig, userLang),
-    [dashboard, engineConfig, userLang]
-  );
+  // 3d. Guard browser tab close / reload when dashboard YAML has unsaved edits
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [isDirty]);
 
-  const t = useMemo(() => createTranslator(lang), [lang]);
+  // 3e. Optional dashboard auto_refresh_sec polling
+  useEffect(() => {
+    const sec = Number(dashboard?.auto_refresh_sec);
+    if (!Number.isFinite(sec) || sec < 2) return;
+    const id = setInterval(() => setRefreshTick((n) => n + 1), sec * 1000);
+    return () => clearInterval(id);
+  }, [dashboard?.auto_refresh_sec]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -337,7 +376,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [project, dashFile, dashboard, navState, formatOpts, factMap, searchFieldsKey]);
+  }, [project, dashFile, dashboard, navState, formatOpts, factMap, searchFieldsKey, refreshTick]);
 
   const toggleTerm = useCallback((field, value) => dispatchNav({ type: "TOGGLE_TERM", field, value }), []);
   const refinePair = useCallback((rowField, rowVal, colField, colVal) => dispatchNav({ type: "REFINE_PAIR", rowField, rowVal, colField, colVal }), []);
@@ -575,7 +614,9 @@ function App() {
         editorTarget=${editorTarget}
         toolsMenuRef=${toolsMenuRef}
         onSelectProject=${selectProject}
-        onSelectDashboard=${setDashFile}
+        onSelectDashboard=${selectDashboard}
+        onRefresh=${() => setRefreshTick((n) => n + 1)}
+        loading=${loading}
         onSearchInput=${handleSearchInput}
         onSearchSubmit=${handleSearchSubmit}
         onCancelTypeahead=${cancelTypeahead}

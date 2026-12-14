@@ -2,7 +2,7 @@
 
 All notable changes to FacetDash are documented in this file.
 
-## [Unreleased]
+## [0.1.0-beta.1] - 2026-12-14
 
 ### Security
 - HTML-escaped ECharts pie/donut and dual-axis tooltips to prevent XSS on untrusted facet values.

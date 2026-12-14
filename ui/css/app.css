@@ -177,7 +177,7 @@ body {
   display: inline-flex;
   align-items: center;
 }
-.icon-menu-btn {
+.icon-menu-btn, .topbar-refresh-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -191,9 +191,13 @@ body {
   cursor: pointer;
   padding: 0;
 }
-.icon-menu-btn:hover, .icon-menu-btn.open {
+.icon-menu-btn:hover, .icon-menu-btn.open, .topbar-refresh-btn:hover {
   background: #334155;
   color: #f8fafc;
+}
+.topbar-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .menu-dirty-dot {
   position: absolute;

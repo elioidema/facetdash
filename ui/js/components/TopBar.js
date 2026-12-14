@@ -114,7 +114,7 @@ export function TopBar({
       ${(dashboard || project) && html`
         <button
           type="button"
-          class="icon-menu-btn"
+          class="topbar-refresh-btn"
           onClick=${onRefresh}
           disabled=${loading}
           title=${t("topbar.refreshTooltip")}

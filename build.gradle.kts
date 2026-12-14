@@ -36,7 +36,7 @@ fun sha512Hex(file: java.io.File): String {
 val resolvedVersion = providers.gradleProperty("releaseVersion").orNull
     ?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
     ?: System.getenv("GITHUB_REF_NAME")?.takeIf { it.startsWith("v") }?.removePrefix("v")?.trim()?.takeIf { it.isNotEmpty() }
-    ?: "0.1.0-alpha.2"
+    ?: "0.1.0-beta.1"
 
 allprojects {
     group = "com.facetdash"

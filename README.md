@@ -4,7 +4,7 @@ A fast, lightweight, **copy-and-move** faceted search and analytics workbench �
 
 In-process **multi-fact (mixed-grain) analytics**, **CSV, JSONL, SQL/JDBC (with high-watermark sync), and live Web API / SSE streaming via JSONL-over-stdio**, declarative **YAML** dashboards, multi-select filtering, partial-word full-text search, real-time aggregations (`SUM`, `AVG`, `P95`, `DISTINCT`, `count(<field>)`, `% of total`), interactive charts, 2D heatmaps, and an **in-browser YAML editor with contextual autocomplete** — **requiring only JDK 21**.
 
-**Website:** [facetda.sh](https://facetda.sh) · **Releases:** [GitHub Releases](https://github.com/elioidema/facetdash/releases) · **License:** [Apache 2.0](LICENSE)
+**Website:** [facetda.sh](https://facetda.sh) · **Manifesto:** [MANIFESTO.md](MANIFESTO.md) · **Releases:** [GitHub Releases](https://github.com/elioidema/facetdash/releases) · **License:** [Apache 2.0](LICENSE)
 
 ![FacetDash — Filtered view with Presets, KPI share badges, interactive charts, and cross-tab heatmap](docs/images/sales-explorer.png)
 

@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -90,14 +90,13 @@ class ComposableIngestionTest {
     @Test
     fun `resolveJsonPath supports nested objects and array indices`() {
         val mapper = ObjectMapper()
-        val ingestor = CsvIngestor(SolrHttpClient("http://localhost:8080/solr"))
         val node = mapper.readTree("""{"item":{"tags":["audio","anc"],"variants":[{"sku":"SKU-1","price":199.5}]}}""")
 
-        assertEquals("audio", ingestor.resolveJsonPath(node, "item.tags.0"))
-        assertEquals("anc", ingestor.resolveJsonPath(node, "item.tags.1"))
-        assertEquals("SKU-1", ingestor.resolveJsonPath(node, "item.variants.0.sku"))
-        assertEquals("199.5", ingestor.resolveJsonPath(node, "item.variants.0.price"))
-        assertEquals("", ingestor.resolveJsonPath(node, "item.tags.9"))
+        assertEquals("audio", JsonlSource.resolveJsonPath(node, "item.tags.0"))
+        assertEquals("anc", JsonlSource.resolveJsonPath(node, "item.tags.1"))
+        assertEquals("SKU-1", JsonlSource.resolveJsonPath(node, "item.variants.0.sku"))
+        assertEquals("199.5", JsonlSource.resolveJsonPath(node, "item.variants.0.price"))
+        assertEquals("", JsonlSource.resolveJsonPath(node, "item.tags.9"))
     }
 
     @Test
@@ -149,10 +148,10 @@ class ComposableIngestionTest {
                 {"id":"B-1","tags":["Sony"],"amount":120.0}
                 {"id":"B-2","tags":["Bose"],"amount":80.0}
             """.trimIndent() + "\n"
-            val batchRes = CsvIngestor(solr).run(
+            val batchRes = FlowRunner(solr).run(
                 coreName,
                 projectDir,
-                CsvIngestor.RunOptions(
+                FlowRunner.RunOptions(
                     useStdin = true,
                     stdinStream = ByteArrayInputStream(batchPayload.toByteArray(StandardCharsets.UTF_8))
                 )
@@ -177,10 +176,10 @@ class ComposableIngestionTest {
             }
             writerThread.start()
 
-            val streamRes = CsvIngestor(solr).run(
+            val streamRes = FlowRunner(solr).run(
                 coreName,
                 projectDir,
-                CsvIngestor.RunOptions(
+                FlowRunner.RunOptions(
                     useStdin = true,
                     streamOverride = true,
                     flushIntervalMsOverride = 200L,
@@ -265,12 +264,12 @@ class ComposableIngestionTest {
             )
 
             // Run 1: emits seq 10 & 20 -> persists .watermark = 20
-            val run1 = CsvIngestor(solr).run(coreName, projectDir)
+            val run1 = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(2L, run1.totalRows)
             assertEquals("20", run1.newWatermark)
 
             // Run 2: receives FACETDASH_WATERMARK=20 -> emits seq 30 & 40 -> persists .watermark = 40
-            val run2 = CsvIngestor(solr).run(coreName, projectDir)
+            val run2 = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(2L, run2.totalRows)
             assertEquals("40", run2.newWatermark)
 

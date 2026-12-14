@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -57,10 +57,10 @@ class SearchBehaviorIntegrationTest {
                 {"id":"2","brand":"Bose","subject":"Invoice PDF encoding","description":"Accented characters in monthly export","price":12345.67,"qty":88552,"created":"2026-08-22"}
             """.trimIndent() + "\n"
 
-            val res = CsvIngestor(solr).run(
+            val res = FlowRunner(solr).run(
                 coreName,
                 projectDir,
-                CsvIngestor.RunOptions(
+                FlowRunner.RunOptions(
                     useStdin = true,
                     stdinStream = ByteArrayInputStream(docs.toByteArray(StandardCharsets.UTF_8))
                 )

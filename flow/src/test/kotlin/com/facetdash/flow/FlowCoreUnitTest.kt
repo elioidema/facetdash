@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import com.facetdash.flow.demo.SyntheticDataGenerator
 import com.sun.net.httpserver.HttpServer
@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  *   - SyntheticDataGenerator determinism and CSV output structure
  *   - initProject scaffolding + .gitignore + validator cleanliness
  *   - ProjectValidator error/warning edge cases & shipped sample-projects/demo_retail validation
- *   - SolrHttpClient & CsvIngestor & BenchmarkRunner against an embedded JDK HttpServer stub
+ *   - SolrHttpClient & FlowRunner & BenchmarkRunner against an embedded JDK HttpServer stub
  */
 class FlowCoreUnitTest {
 
@@ -114,7 +114,7 @@ class FlowCoreUnitTest {
     }
 
     @Test
-    fun `SolrHttpClient, CsvIngestor offline paths, and BenchmarkRunner work against mock Solr server`(@TempDir tmp: Path) {
+    fun `SolrHttpClient, FlowRunner offline paths, and BenchmarkRunner work against mock Solr server`(@TempDir tmp: Path) {
         val requests = CopyOnWriteArrayList<String>()
         val postedBodies = CopyOnWriteArrayList<String>()
         val coreLoaded = java.util.concurrent.atomic.AtomicBoolean(true)
@@ -170,7 +170,7 @@ class FlowCoreUnitTest {
             solr.unloadCore("demo", deleteData = false)
             ProjectValidator.printStats("demo", tmp, solr)
 
-            // Offline CsvIngestor test: headerless semicolon CSV with skip_bad_rows (invalid date row skipped)
+            // Offline FlowRunner test: headerless semicolon CSV with skip_bad_rows (invalid date row skipped)
             val projDir = tmp.resolve("offline_csv")
             Files.createDirectories(projDir.resolve("flow/sources"))
             Files.createDirectories(projDir.resolve("data/slot_a"))
@@ -194,7 +194,7 @@ class FlowCoreUnitTest {
                   dt_order: "isoDate(2, 'yyyy-MM-dd')"
                 """.trimIndent() + "\n"
             )
-            val csvRes = CsvIngestor(solr).run("demo", projDir)
+            val csvRes = FlowRunner(solr).run("demo", projDir)
             assertEquals(2L, csvRes.totalRows)
             assertEquals(1L, csvRes.badRows)
             assertTrue(postedBodies.any { it.contains("\"Sony\"") && it.contains("\"Dyson\"") })
@@ -213,10 +213,10 @@ class FlowCoreUnitTest {
                   num_price: "double(price)"
                 """.trimIndent() + "\n"
             )
-            val streamRes = CsvIngestor(solr).run(
+            val streamRes = FlowRunner(solr).run(
                 "demo",
                 projDir,
-                CsvIngestor.RunOptions(
+                FlowRunner.RunOptions(
                     useStdin = true,
                     streamOverride = true,
                     flushIntervalMsOverride = 5000L,
@@ -244,7 +244,7 @@ class FlowCoreUnitTest {
                 """.trimIndent() + "\n"
             )
             assertFailsWith<IllegalStateException> {
-                CsvIngestor(solr).run("demo", projDir)
+                FlowRunner(solr).run("demo", projDir)
             }
 
             // Offline BenchmarkRunner executes all 5 analytics queries cleanly

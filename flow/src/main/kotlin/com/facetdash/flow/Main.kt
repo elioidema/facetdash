@@ -143,7 +143,7 @@ private fun executeCli(args: Array<String>): Int {
             if (!solr.isAlive()) {
                 fail("Cannot reach Solr at $solrUrl. Start the engine first via engine/bin/start.cmd (or start.sh).")
             }
-            val runOptions = CsvIngestor.RunOptions(
+            val runOptions = FlowRunner.RunOptions(
                 useStdin = options["stdin"]?.equals("true", ignoreCase = true) == true,
                 streamOverride = options["stream"]?.equals("true", ignoreCase = true) == true,
                 flushIntervalMsOverride = options["flush-ms"]?.toLongOrNull(),
@@ -151,7 +151,7 @@ private fun executeCli(args: Array<String>): Int {
                 maxEventsOverride = options["max-events"]?.toLongOrNull(),
                 configFile = options["file"]
             )
-            CsvIngestor(solr).run(project, projectsDir.resolve(project), runOptions)
+            FlowRunner(solr).run(project, projectsDir.resolve(project), runOptions)
         }
         "reload" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow reload <project-name>")

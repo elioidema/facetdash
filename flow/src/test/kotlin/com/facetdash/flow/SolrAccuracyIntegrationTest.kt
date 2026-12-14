@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -103,7 +103,7 @@ class SolrAccuracyIntegrationTest {
             )
 
             // 1. First load -> creates slot_a
-            val res1 = CsvIngestor(solr).run(coreName, projectDir)
+            val res1 = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(4L, res1.totalRows)
             assertEquals(1L, res1.filteredRows)
             assertEquals(2, res1.filesProcessed)
@@ -175,7 +175,7 @@ class SolrAccuracyIntegrationTest {
                 5,SKU-D,Dyson,Home,Cleaning,Vacuums,600.0,2,400.0,2026-02-20
                 """.trimIndent() + "\n"
             )
-            val res2 = CsvIngestor(solr).run(coreName, projectDir)
+            val res2 = FlowRunner(solr).run(coreName, projectDir)
             assertTrue(res2.swapped, "Second run in mode: swap should perform atomic core SWAP")
             assertEquals("slot_b", solr.getCoreInfo(coreName)!!.instanceDir.fileName.toString())
             assertFalse(Files.exists(projectDir.resolve("data/slot_a")), "Old slot_a should be unloaded and deleted")

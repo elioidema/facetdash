@@ -13,6 +13,8 @@ import kotlin.math.round
 /**
  * Pre-compiles declarative flow.yaml mapping and filter expressions into fast lambdas
  * operating directly on column indices (zero regex overhead per row for 5M+ rows).
+ * Also provides authoritative referenced-key extraction sharing the exact same parser
+ * so JSONL/command key extraction and validator checks can never diverge from compilation.
  */
 object ExpressionCompiler {
 
@@ -20,6 +22,139 @@ object ExpressionCompiler {
     private val funcRegex = Regex("""^([a-zA-Z_][a-zA-Z0-9_]*)\((.*)\)$""")
     private val templateVarRegex = Regex("""\$\{([^}]+)}""")
     private val comparisonRegex = Regex("""^(.+?)\s*(==|!=|>=|<=|>|<)\s*(.+)$""")
+
+    /**
+     * Extracts all column/field keys referenced by a mapping expression using the same
+     * AST rules as [compile]. Handles nested function calls, `round`, `abs`, arithmetic,
+     * and `${field}` templates accurately without picking up string/number literals.
+     */
+    fun extractKeys(expr: String): Set<String> {
+        val out = LinkedHashSet<String>()
+        collectKeys(expr, out)
+        return out
+    }
+
+    /**
+     * Extracts all column/field keys referenced by a filter expression (including `&&` / `||`).
+     */
+    fun extractFilterKeys(filterExpr: String): Set<String> {
+        val out = LinkedHashSet<String>()
+        collectFilterKeys(filterExpr, out)
+        return out
+    }
+
+    private fun collectFilterKeys(filterExpr: String, out: MutableSet<String>) {
+        val trimmed = filterExpr.trim()
+        val andParts = splitLogical(trimmed, "&&")
+        if (andParts.size > 1) {
+            andParts.forEach { collectFilterKeys(it, out) }
+            return
+        }
+        val orParts = splitLogical(trimmed, "||")
+        if (orParts.size > 1) {
+            orParts.forEach { collectFilterKeys(it, out) }
+            return
+        }
+        val m = comparisonRegex.matchEntire(trimmed) ?: return
+        collectKeys(m.groupValues[1].trim(), out)
+        collectKeys(m.groupValues[3].trim(), out)
+    }
+
+    private fun collectKeys(expr: String, out: MutableSet<String>) {
+        val trimmed = stripOuterParens(expr.trim())
+        if (trimmed.isEmpty()) return
+
+        // 1. Direct column reference: ${col}
+        colRefRegex.matchEntire(trimmed)?.let { m ->
+            val key = m.groupValues[1].trim()
+            if (key.isNotEmpty()) out.add(key)
+            return
+        }
+
+        // 2. Single balanced function call
+        funcRegex.matchEntire(trimmed)?.let { m ->
+            if (isBalancedSingleCall(trimmed)) {
+                val fnName = m.groupValues[1].trim().lowercase()
+                val args = splitArgs(m.groupValues[2].trim())
+                collectFunctionKeys(fnName, args, out)
+                return
+            }
+        }
+
+        // 3. Binary arithmetic expression
+        findTopLevelOperator(trimmed, charArrayOf('+', '-'))?.let { (opIdx, _) ->
+            collectNumericKeys(trimmed.substring(0, opIdx).trim(), out)
+            collectNumericKeys(trimmed.substring(opIdx + 1).trim(), out)
+            return
+        }
+        findTopLevelOperator(trimmed, charArrayOf('*', '/'))?.let { (opIdx, _) ->
+            collectNumericKeys(trimmed.substring(0, opIdx).trim(), out)
+            collectNumericKeys(trimmed.substring(opIdx + 1).trim(), out)
+            return
+        }
+
+        // 4. String template containing ${...}
+        if (trimmed.contains("\${")) {
+            for (m in templateVarRegex.findAll(trimmed)) {
+                val key = m.groupValues[1].trim()
+                if (key.isNotEmpty()) out.add(key)
+            }
+        }
+    }
+
+    private fun collectFunctionKeys(fnName: String, args: List<String>, out: MutableSet<String>) {
+        when (fnName) {
+            "double", "long", "int", "bool", "split", "isodate", "truncdate", "datetrunc" -> {
+                args.firstOrNull()?.let { a ->
+                    val col = unquote(a)
+                    if (col.isNotEmpty()) out.add(col)
+                }
+            }
+            "hierarchy" -> {
+                for (a in args) {
+                    val col = unquote(a)
+                    if (col.isNotEmpty()) out.add(col)
+                }
+            }
+            "lower", "upper", "trim", "replace" -> {
+                args.firstOrNull()?.let { collectArgOrColKeys(it, out) }
+            }
+            "coalesce", "concat" -> {
+                for (a in args) collectArgOrColKeys(a, out)
+            }
+            "round", "abs" -> {
+                args.firstOrNull()?.let { collectNumericKeys(it, out) }
+            }
+            else -> {
+                for (a in args) collectArgOrColKeys(a, out)
+            }
+        }
+    }
+
+    private fun collectArgOrColKeys(arg: String, out: MutableSet<String>) {
+        val t = arg.trim()
+        if (t.isEmpty()) return
+        if ((t.startsWith("'") && t.endsWith("'")) || (t.startsWith("\"") && t.endsWith("\""))) return
+        if (colRefRegex.matches(t)) {
+            collectKeys(t, out)
+            return
+        }
+        if (t.contains('(') || t.contains("\${") ||
+            findTopLevelOperator(t, charArrayOf('+', '-')) != null ||
+            findTopLevelOperator(t, charArrayOf('*', '/')) != null
+        ) {
+            collectKeys(t, out)
+            return
+        }
+        if (t.toDoubleOrNull() != null && t.toIntOrNull() == null) return
+        out.add(t)
+    }
+
+    private fun collectNumericKeys(expr: String, out: MutableSet<String>) {
+        val t = expr.trim()
+        if (t.isEmpty() || t.toDoubleOrNull() != null) return
+        collectKeys(t, out)
+    }
 
     fun compile(expr: String, headerIndex: Map<String, Int>): (Array<String>) -> Any? {
         val trimmed = stripOuterParens(expr.trim())
@@ -136,16 +271,19 @@ object ExpressionCompiler {
     ): (Array<String>) -> Any? {
         return when (fnName.lowercase()) {
             "double" -> {
+                require(args.isNotEmpty()) { "double() requires 1 argument" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> row.getOrNull(idx)?.trim()?.toDoubleOrNull() ?: 0.0 }
                 fn
             }
             "long", "int" -> {
+                require(args.isNotEmpty()) { "$fnName() requires 1 argument" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> row.getOrNull(idx)?.trim()?.toLongOrNull() ?: 0L }
                 fn
             }
             "bool" -> {
+                require(args.isNotEmpty()) { "bool() requires 1 argument" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val fn: (Array<String>) -> Any? = { row ->
                     val v = row.getOrNull(idx)?.trim()?.lowercase()
@@ -154,21 +292,25 @@ object ExpressionCompiler {
                 fn
             }
             "lower" -> {
+                require(args.isNotEmpty()) { "lower() requires 1 argument" }
                 val inner = compileArgOrCol(args[0], headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> inner(row)?.toString()?.lowercase() }
                 fn
             }
             "upper" -> {
+                require(args.isNotEmpty()) { "upper() requires 1 argument" }
                 val inner = compileArgOrCol(args[0], headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> inner(row)?.toString()?.uppercase() }
                 fn
             }
             "trim" -> {
+                require(args.isNotEmpty()) { "trim() requires 1 argument" }
                 val inner = compileArgOrCol(args[0], headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> inner(row)?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
                 fn
             }
             "coalesce" -> {
+                require(args.isNotEmpty()) { "coalesce() requires at least 1 argument" }
                 val fns = args.map { compileArgOrCol(it, headerIndex) }
                 val fn: (Array<String>) -> Any? = { row ->
                     var found: Any? = null
@@ -184,6 +326,7 @@ object ExpressionCompiler {
                 fn
             }
             "concat" -> {
+                require(args.isNotEmpty()) { "concat() requires at least 1 argument" }
                 val fns = args.map { compileArgOrCol(it, headerIndex) }
                 val fn: (Array<String>) -> Any? = { row ->
                     val sb = StringBuilder()
@@ -196,6 +339,7 @@ object ExpressionCompiler {
                 fn
             }
             "replace" -> {
+                require(args.size >= 3) { "replace() requires 3 arguments: replace(field, target, replacement)" }
                 val inner = compileArgOrCol(args[0], headerIndex)
                 val target = unquote(args[1])
                 val repl = unquote(args[2])
@@ -203,6 +347,7 @@ object ExpressionCompiler {
                 fn
             }
             "round" -> {
+                require(args.isNotEmpty()) { "round() requires at least 1 argument" }
                 val inner = compileNumeric(args[0], headerIndex)
                 val decimals = if (args.size > 1) args[1].trim().toInt() else 2
                 val factor = 10.0.pow(decimals)
@@ -210,16 +355,19 @@ object ExpressionCompiler {
                 fn
             }
             "abs" -> {
+                require(args.isNotEmpty()) { "abs() requires 1 argument" }
                 val inner = compileNumeric(args[0], headerIndex)
                 val fn: (Array<String>) -> Any? = { row -> abs(inner(row)) }
                 fn
             }
             "hierarchy" -> {
+                require(args.isNotEmpty()) { "hierarchy() requires at least 1 column argument" }
                 val indices = args.map { requireCol(unquote(it), headerIndex) }.toIntArray()
                 val fn: (Array<String>) -> Any? = { row -> buildHierarchyPaths(indices, row) }
                 fn
             }
             "split" -> {
+                require(args.isNotEmpty()) { "split() requires at least 1 argument" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val delim = if (args.size > 1) unquote(args[1]) else ";"
                 val fn: (Array<String>) -> Any? = { row ->
@@ -230,6 +378,7 @@ object ExpressionCompiler {
                 fn
             }
             "isodate" -> {
+                require(args.isNotEmpty()) { "isoDate() requires at least 1 argument" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val pattern = if (args.size > 1) unquote(args[1]) else "yyyy-MM-dd"
                 val hasTime = pattern.contains('H') || pattern.contains('h')
@@ -277,8 +426,12 @@ object ExpressionCompiler {
                 }
             }
             "truncdate", "datetrunc" -> {
+                require(args.size >= 2) { "$fnName() requires at least 2 arguments: $fnName(field, grain[, pattern])" }
                 val idx = requireCol(unquote(args[0]), headerIndex)
                 val grain = unquote(args[1]).lowercase()
+                require(grain in setOf("year", "quarter", "month", "week", "day")) {
+                    "Unsupported truncDate grain '$grain'. Expected: year, quarter, month, week, or day."
+                }
                 val pattern = if (args.size > 2) unquote(args[2]) else "yyyy-MM-dd"
                 val formatter = DateTimeFormatter.ofPattern(pattern)
                 val hasDay = pattern.contains('d')

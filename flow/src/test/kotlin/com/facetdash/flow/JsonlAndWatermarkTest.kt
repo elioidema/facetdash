@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -59,7 +59,7 @@ class JsonlAndWatermarkTest {
                 """.trimIndent() + "\n"
             )
 
-            val res = CsvIngestor(solr).run(coreName, projectDir)
+            val res = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(2L, res.totalRows)
             assertEquals(1L, res.filteredRows)
             assertEquals(1L, res.badRows)
@@ -120,7 +120,7 @@ class JsonlAndWatermarkTest {
             )
 
             // Run 1: loads seq_id 10 & 20 -> saves watermark = 20
-            val run1 = CsvIngestor(solr).run(coreName, projectDir)
+            val run1 = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(2L, run1.totalRows)
             assertEquals("20", run1.newWatermark)
             assertEquals("20", Files.readString(projectDir.resolve("data/.watermark")).trim())
@@ -134,7 +134,7 @@ class JsonlAndWatermarkTest {
             }
 
             // Run 2: incremental upsert MUST read ONLY the 2 new rows (seq_id > 20) and advance watermark to 40
-            val run2 = CsvIngestor(solr).run(coreName, projectDir)
+            val run2 = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(2L, run2.totalRows)
             assertEquals("40", run2.newWatermark)
 

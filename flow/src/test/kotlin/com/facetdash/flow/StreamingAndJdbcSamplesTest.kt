@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -131,14 +131,14 @@ class StreamingAndJdbcSamplesTest {
             Files.createDirectories(projDir.resolve("data/slot_a"))
             Files.createDirectories(projDir.resolve("dashboards"))
 
-            // Plain Java script calling System.out.println without manual PrintStream wrapping —
-            // verifies CsvIngestor injects -Dstdout.encoding=UTF-8 automatically on Windows!
+            // Plain Java script calling System.out.println without manual PrintStream wrapping â€”
+            // verifies FlowRunner injects -Dstdout.encoding=UTF-8 automatically on Windows!
             Files.writeString(
                 sourcesDir.resolve("EmitUnicode.java"),
                 """
                 public class EmitUnicode {
                     public static void main(String[] args) {
-                        System.out.println("{\"id\":\"u1\",\"title\":\"Catégorie:Page corrigée — Œuvres\",\"comment\":\"Artikel ergänzt · العربية · 日本語\"}");
+                        System.out.println("{\"id\":\"u1\",\"title\":\"CatÃ©gorie:Page corrigÃ©e â€” Å’uvres\",\"comment\":\"Artikel ergÃ¤nzt Â· Ø§Ù„Ø¹Ø±Ø¨ÙŠØ© Â· æ—¥æœ¬èªž\"}");
                     }
                 }
                 """.trimIndent() + "\n",
@@ -163,14 +163,14 @@ class StreamingAndJdbcSamplesTest {
             )
 
             val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
-            val result = CsvIngestor(solr).run("utf8_proj", projDir)
+            val result = FlowRunner(solr).run("utf8_proj", projDir)
             assertEquals(1L, result.totalRows)
             assertTrue(postedBodies.isNotEmpty(), "Expected JSON batch posted to Solr")
 
             val docs = ObjectMapper().readTree(postedBodies.first())
             val first = docs[0]
-            assertEquals("Catégorie:Page corrigée — Œuvres", first.path("txt_title").asText())
-            assertEquals("Artikel ergänzt · العربية · 日本語", first.path("txt_comment").asText())
+            assertEquals("CatÃ©gorie:Page corrigÃ©e â€” Å’uvres", first.path("txt_title").asText())
+            assertEquals("Artikel ergÃ¤nzt Â· Ø§Ù„Ø¹Ø±Ø¨ÙŠØ© Â· æ—¥æœ¬èªž", first.path("txt_comment").asText())
         } finally {
             server.stop(0)
         }
@@ -227,7 +227,7 @@ class StreamingAndJdbcSamplesTest {
             }
 
             // 2. Initial run: ingests 3 rows and writes data/.watermark
-            val run1 = CsvIngestor(solr).run(coreName, projDir)
+            val run1 = FlowRunner(solr).run(coreName, projDir)
             assertEquals(3L, run1.totalRows)
             val wmFile = projDir.resolve("data/.watermark")
             assertTrue(Files.isRegularFile(wmFile), "Expected data/.watermark to be created")
@@ -235,7 +235,7 @@ class StreamingAndJdbcSamplesTest {
             assertTrue(wm1.contains("T") && wm1.endsWith("Z"), "Expected ISO UTC watermark, got: $wm1")
 
             // 3. Re-run with no new rows: must ingest strictly 0 rows (proves ISO timestamp binding!)
-            val run2 = CsvIngestor(solr).run(coreName, projDir)
+            val run2 = FlowRunner(solr).run(coreName, projDir)
             assertEquals(0L, run2.totalRows)
 
             // 4. Append 2 newer invoice lines with updated_at > watermark
@@ -254,7 +254,7 @@ class StreamingAndJdbcSamplesTest {
             }
 
             // 5. Incremental run: must ingest strictly 2 delta rows and advance watermark
-            val run3 = CsvIngestor(solr).run(coreName, projDir)
+            val run3 = FlowRunner(solr).run(coreName, projDir)
             assertEquals(2L, run3.totalRows)
             val wm3 = Files.readString(wmFile, StandardCharsets.UTF_8).trim()
             assertNotEquals(wm1, wm3, "Expected watermark to advance after incremental sync")

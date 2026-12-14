@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import com.facetdash.flow.demo.SyntheticDataGenerator
 import com.facetdash.flow.demo.SyntheticIndustry
@@ -60,11 +60,11 @@ class SyntheticDataGeneratorTest {
 
                 // 4. Verify localization and clean UTF-8 (no mojibake) in CSV & dashboard YAML
                 val csvText = Files.readString(csvPath, StandardCharsets.UTF_8)
-                assertTrue(!csvText.contains("Ã") && !csvText.contains("â€") && !csvText.contains("\uFFFD"), "Mojibake detected in CSV for $name")
+                assertTrue(!csvText.contains("Ãƒ") && !csvText.contains("Ã¢â‚¬") && !csvText.contains("\uFFFD"), "Mojibake detected in CSV for $name")
 
                 val dashFiles = Files.list(projDir.resolve("dashboards")).use { it.toList() }
                 val dashText = Files.readString(dashFiles.first(), StandardCharsets.UTF_8)
-                assertTrue(!dashText.contains("Ã") && !dashText.contains("â€") && !dashText.contains("\uFFFD"), "Mojibake detected in dashboard YAML for $name")
+                assertTrue(!dashText.contains("Ãƒ") && !dashText.contains("Ã¢â‚¬") && !dashText.contains("\uFFFD"), "Mojibake detected in dashboard YAML for $name")
                 assertTrue(dashText.contains("language: ${lang.cliName}"), "Dashboard should declare language: ${lang.cliName}")
                 if (lang == SyntheticLanguage.NL) {
                     assertTrue(dashText.contains("currency: EUR"), "Dutch dashboard should default to currency: EUR")
@@ -111,7 +111,7 @@ class SyntheticDataGeneratorTest {
 
             SyntheticDataGenerator.scaffoldProjectIfMissing(helpdeskDir, helpdeskCore, SyntheticIndustry.HELPDESK, SyntheticLanguage.NL)
             SyntheticDataGenerator.generate(helpdeskDir.resolve("flow/sources/tickets.csv"), 200L, SyntheticIndustry.HELPDESK, SyntheticLanguage.NL)
-            val hdRes = CsvIngestor(solr).run(helpdeskCore, helpdeskDir)
+            val hdRes = FlowRunner(solr).run(helpdeskCore, helpdeskDir)
             assertEquals(200L, hdRes.totalRows)
 
             val (hdQuery, _) = solr.query(
@@ -139,7 +139,7 @@ class SyntheticDataGeneratorTest {
 
             SyntheticDataGenerator.scaffoldProjectIfMissing(websiteDir, websiteCore, SyntheticIndustry.WEBSITE, SyntheticLanguage.EN)
             SyntheticDataGenerator.generate(websiteDir.resolve("flow/sources/traffic.csv"), 200L, SyntheticIndustry.WEBSITE, SyntheticLanguage.EN)
-            val webRes = CsvIngestor(solr).run(websiteCore, websiteDir)
+            val webRes = FlowRunner(solr).run(websiteCore, websiteDir)
             assertEquals(200L, webRes.totalRows)
 
             val (webQuery, _) = solr.query(

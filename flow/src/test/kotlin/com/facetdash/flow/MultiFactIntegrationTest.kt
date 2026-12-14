@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import com.facetdash.flow.demo.SyntheticDataGenerator
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -80,7 +80,7 @@ class MultiFactIntegrationTest {
 
         try {
             // 1. Auto-discover & ingest BOTH fact YAML files (actuals.yaml + budget.yaml)
-            val result = CsvIngestor(solr).run(coreName, projDir)
+            val result = FlowRunner(solr).run(coreName, projDir)
             assertEquals(5L, result.totalRows)
 
             // 2. Unfiltered multi-fact facet by conformed `dim_department` + `dt_month` + `countvals`
@@ -192,7 +192,7 @@ class MultiFactIntegrationTest {
                 """.trimIndent() + "\n",
                 StandardCharsets.UTF_8
             )
-            val reloadRes = CsvIngestor(solr).run(coreName, projDir, CsvIngestor.RunOptions(configFile = "actuals.yaml"))
+            val reloadRes = FlowRunner(solr).run(coreName, projDir, FlowRunner.RunOptions(configFile = "actuals.yaml"))
             assertEquals(1L, reloadRes.totalRows)
 
             val (afterReload, _) = solr.query(

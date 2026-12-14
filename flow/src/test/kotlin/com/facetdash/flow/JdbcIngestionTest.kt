@@ -1,4 +1,4 @@
-package com.facetdash.flow
+﻿package com.facetdash.flow
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -137,7 +137,7 @@ class JdbcIngestionTest {
             )
 
             // 2. Run JDBC ingestion into Solr
-            val result = CsvIngestor(solr).run(coreName, projectDir)
+            val result = FlowRunner(solr).run(coreName, projectDir)
             assertEquals(3L, result.totalRows)
             assertEquals(1L, result.filteredRows)
 

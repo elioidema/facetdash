@@ -11,6 +11,21 @@ export function formatPieTooltip(p, format, formatOpts) {
   return `${safeName}: <b>${safeVal}</b> (${safePct}%)`;
 }
 
+export function formatAxisTooltip(paramsList, metrics, formatOpts) {
+  const items = Array.isArray(paramsList) ? paramsList : [paramsList].filter(Boolean);
+  if (items.length === 0) return "";
+  const header = escapeHtml(items[0].axisValueLabel ?? items[0].name ?? "");
+  const lines = items.map((p) => {
+    const metric = metrics?.[p.seriesIndex] || metrics?.[0];
+    const fmt = metric?.format || "number";
+    const safeSeries = escapeHtml(p.seriesName ?? metric?.label ?? metric?.id ?? "");
+    const safeVal = escapeHtml(formatValue(p.value, fmt, formatOpts));
+    const marker = p.marker || "";
+    return `${marker}${safeSeries}: <b>${safeVal}</b>`;
+  });
+  return `${header}<br/>${lines.join("<br/>")}`;
+}
+
 export function ChartCard({ chart, formatOpts, t, onBucketClick, onEditYaml }) {
   const containerRef = useRef(null);
   const instanceRef = useRef(null);
@@ -180,7 +195,7 @@ export function ChartCard({ chart, formatOpts, t, onBucketClick, onEditYaml }) {
         animationDuration: 220,
         tooltip: {
           trigger: "axis",
-          valueFormatter: (val) => formatValue(val, primaryMetric.format, formatOpts),
+          formatter: (params) => formatAxisTooltip(params, def.metrics || [primaryMetric], formatOpts),
         },
         legend: series.length > 1 ? { bottom: 0, textStyle: { fontSize: 11 } } : undefined,
         grid: { left: 64, right: hasSecondAxis ? 64 : 18, top: 18, bottom: series.length > 1 ? 42 : 34 },

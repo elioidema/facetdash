@@ -640,6 +640,8 @@ th {
 }
 
 th:hover { background: #e2e8f0; }
+th.th-unsortable { cursor: default; }
+th.th-unsortable:hover { background: var(--surface-alt); }
 tbody tr:hover { background: #f8fafc; }
 
 .td-num { text-align: right; font-variant-numeric: tabular-nums; }

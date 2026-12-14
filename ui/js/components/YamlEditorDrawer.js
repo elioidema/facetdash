@@ -8,6 +8,12 @@ import {
 } from "../yaml-assist.js";
 import { TrashIcon, PlusIcon } from "./Icons.js";
 
+export function buildFlowRunCommand(project, fileName = "flow.yaml", isWindows = false) {
+  const bin = isWindows ? ".\\engine\\bin\\flow.cmd" : "./engine/bin/flow.sh";
+  const fileFlag = fileName && fileName !== "flow.yaml" ? ` --file ${fileName}` : "";
+  return `${bin} run ${project}${fileFlag}`;
+}
+
 function triggerDownload(filename, content) {
   const blob = new Blob([content], { type: "text/yaml;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -470,10 +476,12 @@ export function YamlEditorDrawer({
     }
   };
 
+  const isWindowsClient = typeof navigator !== "undefined" && /Win/i.test(navigator.platform || navigator.userAgent || "");
+  const flowRunCmd = buildFlowRunCommand(project, target?.fileName, isWindowsClient);
+
   const copyFlowCmd = () => {
-    const cmd = `.\\engine\\bin\\flow.cmd run ${project}`;
-    navigator.clipboard?.writeText(cmd);
-    setStatusMsg(tr("drawer.copied", { cmd }));
+    navigator.clipboard?.writeText(flowRunCmd);
+    setStatusMsg(tr("drawer.copied", { cmd: flowRunCmd }));
   };
 
   const copySolrJson = () => {
@@ -700,7 +708,7 @@ export function YamlEditorDrawer({
         ${target.mode === "flow" && html`
           <div class="drawer-hint">
             <span>${tr("drawer.flowHint")}</span>
-            <code class="hint-cmd" onClick=${copyFlowCmd} title=${tr("drawer.clickToCopy")}>engine\\bin\\flow.cmd run ${project}</code>
+            <code class="hint-cmd" onClick=${copyFlowCmd} title=${tr("drawer.clickToCopy")}>${flowRunCmd}</code>
           </div>
         `}
       </aside>

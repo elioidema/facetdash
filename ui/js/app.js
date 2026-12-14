@@ -20,6 +20,11 @@ import {
   normalizeHierPaths,
   toggleHierPath,
   isHierDescendantSelected,
+  resolveSearchFields,
+  addSolrDateGap,
+  isFacetMetricSortable,
+  isColumnSortable,
+  parseCustomRange,
 } from "./solr-compiler.js";
 import { formatValue, getFormatOptions } from "./metrics.js";
 import {
@@ -152,6 +157,7 @@ function App() {
   const [exporting, setExporting] = useState(false);
   const debounceTimers = useRef({});
   const taTimer = useRef(null);
+  const taAbortRef = useRef(null);
   const toolsMenuRef = useRef(null);
   const presetInputRef = useRef(null);
   const presetNoticeTimer = useRef(null);
@@ -176,7 +182,17 @@ function App() {
       .catch((e) => setError(e.message));
   }, []);
 
+  const cancelTypeahead = useCallback(() => {
+    clearTimeout(taTimer.current);
+    if (taAbortRef.current) {
+      taAbortRef.current.abort();
+      taAbortRef.current = null;
+    }
+    setSuggestions(null);
+  }, []);
+
   const selectProject = useCallback((nextProject) => {
+    cancelTypeahead();
     setProject(nextProject);
     setDashboards([]);
     setDashFile("");
@@ -188,8 +204,7 @@ function App() {
     setFactMap(null);
     setFlowFiles(["flow.yaml"]);
     setEditorTarget(null);
-    setSuggestions(null);
-  }, []);
+  }, [cancelTypeahead]);
 
   // 2. Discover dashboards, flow YAML files, indexed schema fields, and multi-fact field map
   useEffect(() => {
@@ -331,6 +346,16 @@ function App() {
     };
   }, [showToolsMenu]);
 
+  // 3d. Close Record Inspector modal on Escape
+  useEffect(() => {
+    if (!selectedDoc) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") setSelectedDoc(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [selectedDoc]);
+
   const lang = useMemo(
     () => resolveLanguage(dashboard, engineConfig, userLang),
     [dashboard, engineConfig, userLang]
@@ -350,6 +375,11 @@ function App() {
   const formatOpts = useMemo(
     () => getFormatOptions(dashboard, engineConfig, lang),
     [dashboard, engineConfig, lang]
+  );
+
+  const searchFieldsKey = useMemo(
+    () => (navState?.q?.trim() ? resolveSearchFields(dashboard, schemaFields).join(",") : ""),
+    [dashboard, schemaFields, navState?.q]
   );
 
   // 4. Execute Solr JSON Facet query whenever dashboard or navState changes
@@ -390,7 +420,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [project, dashFile, dashboard, navState, formatOpts, factMap]);
+  }, [project, dashFile, dashboard, navState, formatOpts, factMap, searchFieldsKey]);
 
   const toggleTerm = useCallback((field, val) => {
     setNavState((prev) => {
@@ -470,30 +500,19 @@ function App() {
 
   const applyCustomRange = (def) => {
     const draft = customRanges[def.field] || {};
-    const rawMin = (draft.min ?? "").trim();
-    const rawMax = (draft.max ?? "").trim();
-    if (!rawMin && !rawMax) return;
-    if (def.type === "date_range") {
-      const start = rawMin ? `${rawMin}T00:00:00Z` : "*";
-      const end = rawMax ? `${rawMax}T23:59:59Z` : "*";
-      const label = t("facet.rangeTo", { start: rawMin || "…", end: rawMax || "…" });
-      setNavState((prev) => ({
-        ...prev,
-        rangeFilters: { ...prev.rangeFilters, [def.field]: { start, end, label, inclusive: true } },
-        page: 0,
-      }));
-    } else {
-      const start = rawMin !== "" ? Number(rawMin) : "*";
-      const end = rawMax !== "" ? Number(rawMax) : "*";
-      const isPlainNum = def.format === "number" || def.format === "integer";
-      const sym = isPlainNum ? "" : formatOpts.currencySymbol;
-      const label = `${sym}${rawMin || "0"} – ${rawMax ? `${sym}${rawMax}` : "∞"}`;
-      setNavState((prev) => ({
-        ...prev,
-        rangeFilters: { ...prev.rangeFilters, [def.field]: { start, end, label, inclusive: true } },
-        page: 0,
-      }));
+    const parsed = parseCustomRange(def, draft.min, draft.max, formatOpts, t);
+    if (!parsed) return;
+    if (parsed.min !== (draft.min ?? "").trim() || parsed.max !== (draft.max ?? "").trim()) {
+      setCustomRanges((prev) => ({ ...prev, [def.field]: { min: parsed.min, max: parsed.max } }));
     }
+    setNavState((prev) => ({
+      ...prev,
+      rangeFilters: {
+        ...prev.rangeFilters,
+        [def.field]: { start: parsed.start, end: parsed.end, label: parsed.label, inclusive: parsed.inclusive },
+      },
+      page: 0,
+    }));
   };
 
   const applyPreset = (preset) => {
@@ -630,9 +649,14 @@ function App() {
       toggleTerm(cf.field, String(bucket.val));
     } else if (cf.type === "date_range") {
       const startIso = String(bucket.val);
-      const d = new Date(startIso);
-      d.setUTCMonth(d.getUTCMonth() + 1);
-      toggleRange(cf.field, startIso, d.toISOString(), bucket.label);
+      const endIso = addSolrDateGap(startIso, cf.gap || "+1MONTH");
+      toggleRange(cf.field, startIso, endIso, bucket.label);
+    } else if (cf.type === "range") {
+      const startNum = Number(bucket.val);
+      const gapNum = Number(cf.gap ?? 500);
+      if (Number.isFinite(startNum) && Number.isFinite(gapNum)) {
+        toggleRange(cf.field, startNum, startNum + gapNum, bucket.label);
+      }
     }
   }, [toggleTerm, toggleRange]);
 
@@ -673,20 +697,28 @@ function App() {
   const handleSearchInput = (val) => {
     setSearchDraft(val);
     clearTimeout(taTimer.current);
+    if (taAbortRef.current) {
+      taAbortRef.current.abort();
+      taAbortRef.current = null;
+    }
     if (!project || !dashboard || val.trim().length < 2) {
       setSuggestions(null);
       return;
     }
     taTimer.current = setTimeout(async () => {
+      const controller = new AbortController();
+      taAbortRef.current = controller;
       try {
         const payload = compileTypeaheadQuery(dashboard, val, schemaFieldsRef.current);
         const resp = await fetch(`/solr/${encodeURIComponent(project)}/query`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
+          signal: controller.signal,
         });
-        if (!resp.ok) return;
+        if (controller.signal.aborted || !resp.ok) return;
         const raw = await resp.json();
+        if (controller.signal.aborted) return;
         const dims = [];
         const facetFields = raw.facet_counts?.facet_fields || {};
         for (const f of (dashboard.facets || []).filter((x) => !x.type || x.type === "terms").slice(0, 3)) {
@@ -704,8 +736,8 @@ function App() {
         } else {
           setSuggestions(null);
         }
-      } catch {
-        setSuggestions(null);
+      } catch (e) {
+        if (e?.name !== "AbortError" && !controller.signal.aborted) setSuggestions(null);
       }
     }, 180);
   };
@@ -728,7 +760,7 @@ function App() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setSuggestions(null);
+    cancelTypeahead();
     setNavState((prev) => ({ ...prev, q: searchDraft, page: 0 }));
   };
 
@@ -773,6 +805,7 @@ function App() {
 
   const clearAll = () => {
     if (!dashboard) return;
+    cancelTypeahead();
     setActivePresetId(null);
     setSearchDraft("");
     setFacetSearchDraft({});
@@ -855,7 +888,7 @@ function App() {
               type="text"
               value=${searchDraft}
               onInput=${(e) => handleSearchInput(e.target.value)}
-              onKeyDown=${(e) => { if (e.key === "Escape") setSuggestions(null); }}
+              onKeyDown=${(e) => { if (e.key === "Escape") cancelTypeahead(); }}
               onBlur=${() => setTimeout(() => setSuggestions(null), 180)}
               placeholder=${localizeText(dashboard?.default_search?.placeholder, lang, t("topbar.searchPlaceholder"))}
             />
@@ -1058,7 +1091,7 @@ function App() {
                         <${ClearIcon} size=${12} />
                       </button>
                     `}
-                    ${def.metric && def.type !== "range" && html`
+                    ${isFacetMetricSortable(def) && html`
                       <button
                         class="facet-sort-btn"
                         onClick=${() => toggleFacetSort(def.field, activeSort)}
@@ -1154,10 +1187,8 @@ function App() {
                         toggleRange(def.field, b.val, Number(b.val) + Number(def.gap ?? 500), b.label);
                       } else if (def.type === "date_range") {
                         const startIso = String(b.val);
-                        const d = new Date(startIso);
-                        const months = String(def.gap || "+6MONTHS").includes("1MONTH") ? 1 : 6;
-                        d.setUTCMonth(d.getUTCMonth() + months);
-                        toggleRange(def.field, startIso, d.toISOString(), `${b.label} (+${months}m)`);
+                        const gap = def.gap || "+6MONTHS";
+                        toggleRange(def.field, startIso, addSolrDateGap(startIso, gap), b.label);
                       } else {
                         toggleTerm(def.field, String(b.val));
                       }
@@ -1469,26 +1500,37 @@ function App() {
                     <table>
                       <thead>
                         <tr>
-                          ${(dashboard.records_table.columns || []).map((col) => html`
-                            <th onClick=${() => toggleSort(col.field)}>
-                              ${col.label}
-                              ${navState.sort === `${col.field} desc` ? " ▼" : navState.sort === `${col.field} asc` ? " ▲" : ""}
-                            </th>
-                          `)}
+                          ${(dashboard.records_table.columns || []).map((col) => {
+                            const sortable = isColumnSortable(col, schemaFields);
+                            return html`
+                              <th
+                                class=${sortable ? "th-sortable" : "th-unsortable"}
+                                onClick=${sortable ? () => toggleSort(col.field) : undefined}
+                              >
+                                ${col.label}
+                                ${sortable && (navState.sort === `${col.field} desc` ? " ▼" : navState.sort === `${col.field} asc` ? " ▲" : "")}
+                              </th>
+                            `;
+                          })}
                         </tr>
                       </thead>
                       <tbody>
                         ${result.docs.map((doc) => html`
                           <tr key=${doc.id} class="row-clickable" onClick=${() => setSelectedDoc(doc)}>
                             ${(dashboard.records_table.columns || []).map((col) => {
-                              const rawVal = Array.isArray(doc[col.field]) ? doc[col.field].join(", ") : doc[col.field];
+                              const isHier = col.field.startsWith("hier_");
+                              const rawVal = isHier
+                                ? formatInspectorValue(dashboard, col.field, doc[col.field], formatOpts)
+                                : Array.isArray(doc[col.field])
+                                  ? doc[col.field].join(", ")
+                                  : doc[col.field];
                               const hlVal = result.highlighting?.[doc.id]?.[col.field]?.[0];
                               const isNumeric = col.format === "currency" || col.format === "integer" || col.format === "number";
                               return html`
                                 <td class=${isNumeric ? "td-num" : "td-text"} title=${rawVal ?? ""}>
                                   ${hlVal
                                     ? renderHighlighted(hlVal)
-                                    : col.format
+                                    : col.format && !isHier
                                       ? formatValue(rawVal, col.format === "currency" ? "currency_full" : col.format, formatOpts)
                                       : (rawVal ?? "—")}
                                 </td>

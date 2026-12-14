@@ -8,7 +8,9 @@ import {
   evalDerived,
   escapeHtml,
 } from "../js/metrics.js";
-import { formatPieTooltip } from "../js/components/ChartCard.js";
+import { formatPieTooltip, formatAxisTooltip } from "../js/components/ChartCard.js";
+import { computeHeatmapCellStyle } from "../js/components/PivotCard.js";
+import { buildFlowRunCommand } from "../js/components/YamlEditorDrawer.js";
 
 test("getFormatOptions resolves dashboard > engineConfig > USD precedence", () => {
   assert.deepEqual(getFormatOptions({}, {}), { currency: "USD", locale: "en-US", currencySymbol: "$" });
@@ -67,4 +69,47 @@ test("escapeHtml and formatPieTooltip neutralize XSS payloads in untrusted facet
   assert.ok(!tip.includes("<script>"), "Tooltip must never contain raw <script> tags");
   assert.ok(tip.startsWith("&lt;script&gt;alert(1)&lt;/script&gt;: <b>"));
   assert.ok(tip.includes("(42.5%)"));
+});
+
+test("formatAxisTooltip formats dual-axis series with their own metric formats and escapes HTML", () => {
+  const eur = getFormatOptions({ currency: "EUR", locale: "en-US" });
+  const metrics = [
+    { label: "Sales", format: "currency" },
+    { label: "Line Items", format: "integer" },
+  ];
+  const tip = formatAxisTooltip(
+    [
+      { axisValueLabel: "2026-03", seriesIndex: 0, seriesName: "Sales", value: 12500, marker: "<span></span>" },
+      { axisValueLabel: "2026-03", seriesIndex: 1, seriesName: "<b>Items</b>", value: 420, marker: "<span></span>" },
+    ],
+    metrics,
+    eur
+  );
+  assert.ok(tip.includes("€12.5K"), "Primary axis uses currency format");
+  assert.ok(tip.includes("420"), "Secondary axis uses integer format");
+  assert.ok(!tip.includes("€420"), "Secondary axis must not inherit primary currency symbol");
+  assert.ok(tip.includes("&lt;b&gt;Items&lt;/b&gt;"), "Series names must be HTML-escaped");
+});
+
+test("computeHeatmapCellStyle shades both positive (blue) and negative (red) pivot values", () => {
+  const pos = computeHeatmapCellStyle(80, 100);
+  const neg = computeHeatmapCellStyle(-80, 100);
+  const zero = computeHeatmapCellStyle(0, 100);
+  assert.ok(pos.includes("rgba(37, 99, 235,"), "Positive values use blue shading");
+  assert.ok(neg.includes("rgba(220, 38, 38,"), "Negative values use red shading");
+  assert.equal(zero, "");
+  assert.equal(computeHeatmapCellStyle(null, 100), "");
+});
+
+test("buildFlowRunCommand adapts to OS and includes --file for non-default flow filenames", () => {
+  assert.equal(buildFlowRunCommand("demo_retail", "flow.yaml", false), "./engine/bin/flow.sh run demo_retail");
+  assert.equal(buildFlowRunCommand("demo_retail", "flow.yaml", true), ".\\engine\\bin\\flow.cmd run demo_retail");
+  assert.equal(
+    buildFlowRunCommand("demo_finance", "budget.yaml", false),
+    "./engine/bin/flow.sh run demo_finance --file budget.yaml"
+  );
+  assert.equal(
+    buildFlowRunCommand("demo_finance", "budget.yaml", true),
+    ".\\engine\\bin\\flow.cmd run demo_finance --file budget.yaml"
+  );
 });

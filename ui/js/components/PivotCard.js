@@ -2,6 +2,16 @@ import { html, useState } from "../../vendor/htm-preact.mjs";
 import { formatValue } from "../metrics.js";
 import { PencilIcon } from "./Icons.js";
 
+export function computeHeatmapCellStyle(val, maxAbs) {
+  if (val === null || val === undefined || maxAbs <= 0) return "";
+  const num = Number(val);
+  if (!Number.isFinite(num) || num === 0) return "";
+  const intensity = Math.min(0.42, (Math.abs(num) / maxAbs) * 0.40 + 0.03);
+  return num < 0
+    ? `background: rgba(220, 38, 38, ${intensity.toFixed(3)})`
+    : `background: rgba(37, 99, 235, ${intensity.toFixed(3)})`;
+}
+
 export function PivotCard({ pivot, formatOpts, t, onCellClick, onSingleRefine, onEditYaml }) {
   const tr = t || ((k) => k);
   const { def, cols, rows } = pivot;
@@ -9,12 +19,12 @@ export function PivotCard({ pivot, formatOpts, t, onCellClick, onSingleRefine, o
   const [activeMetricId, setActiveMetricId] = useState(metrics[0]?.id || "count");
   const activeMetric = metrics.find((m) => m.id === activeMetricId) || metrics[0];
 
-  // Compute max cell value for heatmap shading
-  let maxVal = 0;
+  // Compute max absolute cell value so both positive (blue) and negative (red) values shade cleanly
+  let maxAbs = 0;
   for (const r of rows) {
     for (const c of cols) {
-      const v = Number(r.cells[c]?.metrics?.[activeMetric.id] ?? 0);
-      if (v > maxVal) maxVal = v;
+      const v = Math.abs(Number(r.cells[c]?.metrics?.[activeMetric.id] ?? 0));
+      if (v > maxAbs) maxAbs = v;
     }
   }
 
@@ -67,11 +77,11 @@ export function PivotCard({ pivot, formatOpts, t, onCellClick, onSingleRefine, o
                 ${cols.map((c) => {
                   const cell = r.cells[c];
                   const val = cell?.metrics?.[activeMetric.id] ?? null;
-                  const intensity = val !== null && maxVal > 0 ? Math.min(0.42, (Number(val) / maxVal) * 0.40 + 0.03) : 0;
+                  const cellStyle = computeHeatmapCellStyle(val, maxAbs);
                   return html`
                     <td
                       class="td-num pivot-cell"
-                      style=${intensity > 0 ? `background: rgba(37, 99, 235, ${intensity.toFixed(3)})` : ""}
+                      style=${cellStyle}
                       onClick=${() => cell && onCellClick(def.rows.field, r.val, def.cols.field, c)}
                       title=${cell
                         ? tr("pivot.cellTooltip", {

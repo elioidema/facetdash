@@ -21,6 +21,20 @@ internal fun runCli(args: Array<String>): Int {
         executeCli(args)
     } catch (e: CliExitException) {
         e.code
+    } catch (e: Exception) {
+        System.err.println("ERROR: ${BatchSolrSink.summarizeError(e)}")
+        var cause = e.cause
+        var depth = 0
+        while (cause != null && depth < 3) {
+            val causeMsg = BatchSolrSink.summarizeError(cause)
+            if (causeMsg.isNotBlank() && e.message?.contains(causeMsg) != true) {
+                System.err.println("   Caused by: $causeMsg")
+            }
+            cause = cause.cause
+            depth++
+        }
+        System.err.flush()
+        1
     }
 }
 

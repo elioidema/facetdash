@@ -2,10 +2,13 @@ package com.facetdash.flow
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import java.io.BufferedInputStream
 import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -21,11 +24,24 @@ object JsonlSource {
         sink: RowSink
     ) {
         val charset = Charset.forName(jsonlCfg.charset)
-        for (file in jsonlFiles) {
-            Files.newBufferedReader(file, charset).use { reader ->
+        val totalBytesAll = jsonlFiles.sumOf { Files.size(it) }
+        var completedBytes = 0L
+
+        for ((idx, file) in jsonlFiles.withIndex()) {
+            val fileSize = Files.size(file)
+            val fileName = file.fileName.toString()
+            sink.setStage("reading JSONL", fileName)
+            println(String.format(Locale.US, "   Reading JSONL [%d/%d]: %s (%.2f MB)", idx + 1, jsonlFiles.size, fileName, fileSize / 1_048_576.0))
+            System.out.flush()
+
+            val countingStream = CountingInputStream(BufferedInputStream(Files.newInputStream(file), 65_536))
+            val baseBytes = completedBytes
+            sink.setByteProgress({ baseBytes + countingStream.bytesRead }, totalBytesAll)
+
+            BufferedReader(InputStreamReader(countingStream, charset), 65_536).use { reader ->
                 streamReader(
                     reader = reader,
-                    sourceLabel = file.fileName.toString(),
+                    sourceLabel = fileName,
                     mapper = mapper,
                     sink = sink,
                     watermarkPath = null,
@@ -33,6 +49,7 @@ object JsonlSource {
                     maxEvents = 0L
                 )
             }
+            completedBytes += fileSize
         }
     }
 

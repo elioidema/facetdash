@@ -331,4 +331,93 @@ class FlowModulesUnitTest {
         assertTrue(nonGeneratedErrors.isEmpty(), "demo_finance failed unified validation: $nonGeneratedErrors")
         assertTrue(finReport.dashboardsChecked >= 1)
     }
+
+    @Test
+    fun `CsvSource strips UTF-8 BOM from headers and reports exact CSV line numbers on mapping errors`(@TempDir tmp: Path) {
+        val bomCsv = tmp.resolve("excel_export.csv")
+        Files.writeString(bomCsv, "\uFEFFid,order_date\n1,2026-05-01\n2,not-a-date\n", StandardCharsets.UTF_8)
+
+        val cfg = FlowConfig(
+            csv = CsvConfig(file = "excel_export.csv"),
+            mapping = mapOf("id" to "\${id}", "dt_order" to "isoDate(order_date, 'yyyy-MM-dd')")
+        )
+        val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(tmp, emptyMap()), null)
+
+        val emitted = mutableListOf<String>()
+        val recordingSink = object : RowSink {
+            override val stats = RowStreamStats()
+            override fun emit(
+                sourceLabel: String,
+                rowBuffer: Array<String>,
+                mapping: CompiledMapping,
+                docMap: LinkedHashMap<String, Any?>?,
+                watermarkValue: String?
+            ) {
+                emitted.add(sourceLabel)
+                // Execute mapping to trigger parse error on row 2
+                val baos = ByteArrayOutputStream()
+                val gen = JsonFactory().createGenerator(baos)
+                mapper.writeRow(gen, mapping, rowBuffer, docMap)
+                gen.close()
+            }
+            override fun recordBadRow(sourceLabel: String, message: String?, cause: Throwable) {
+                throw RuntimeException("Bad at $sourceLabel: $message", cause)
+            }
+        }
+
+        val err = assertFailsWith<RuntimeException> {
+            CsvSource.stream(cfg.csv!!, listOf(bomCsv), mapper, recordingSink)
+        }
+        assertEquals(listOf("excel_export.csv:line 2", "excel_export.csv:line 3"), emitted)
+        assertTrue(err.message!!.contains("line 3"), "Error should mention exact CSV line number: ${err.message}")
+    }
+
+    @Test
+    fun `BatchSolrSink summarizes Solr JSON errors, formats progress with byte percentage, and never swallows worker errors under skipBadRows`() {
+        val solrJsonErr = RuntimeException("""Solr batch update failed (400): {"responseHeader":{"status":400},"error":{"msg":"Invalid Date String:'bad'"}}""")
+        assertEquals("Solr batch update failed (400): Invalid Date String:'bad'", BatchSolrSink.summarizeError(solrJsonErr))
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/errcore/update/json/docs") { ex ->
+            ex.requestBody.readAllBytes()
+            val bytes = """{"error":{"msg":"Bad field value"}}""".toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(400, bytes.size.toLong())
+            ex.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val solr = SolrHttpClient("http://127.0.0.1:${server.address.port}/solr")
+            val cfg = FlowConfig(mapping = mapOf("id" to "\${id}"))
+            val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(Paths.get("."), emptyMap()), null)
+            val compiled = mapper.compile(mapOf("id" to 0))
+
+            val sink = BatchSolrSink(
+                solr = solr,
+                targetCore = "errcore",
+                mapper = mapper,
+                batchSize = 100,
+                threads = 1,
+                skipBadRows = true,
+                progressIntervalMs = 0L
+            )
+            sink.setStage("reading CSV", "data.csv")
+            sink.setByteProgress({ 500L }, 1000L)
+            assertTrue(sink.formatProgressLine().contains("50.0%"))
+
+            val err = assertFailsWith<RuntimeException> {
+                try {
+                    for (i in 1..2000) {
+                        sink.emit("data.csv:line $i", arrayOf(i.toString()), compiled, null)
+                    }
+                    sink.finish()
+                } finally {
+                    sink.abort()
+                }
+            }
+            assertTrue(err.message!!.contains("Bad field value"), "Should surface Solr error cleanly: ${err.message}")
+            assertEquals(0L, sink.stats.badRows, "Solr HTTP error must never be miscounted as a skipped bad CSV row")
+        } finally {
+            server.stop(0)
+        }
+    }
 }

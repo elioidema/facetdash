@@ -54,8 +54,10 @@ class CoreSwapManager(
                 } else {
                     println("   Note: core '$projectName' uses legacy data/ layout (not slot_a/slot_b); falling back to in-place replace.")
                     print("   Clearing existing index... ")
+                    System.out.flush()
                     solr.deleteAll(projectName)
                     println("done.")
+                    System.out.flush()
                 }
             }
         } else {
@@ -63,13 +65,17 @@ class CoreSwapManager(
             solr.ensureCore(projectName, defaultDir)
             if (mode == "replace") {
                 print("   Clearing existing index... ")
+                System.out.flush()
                 solr.deleteAll(projectName)
                 println("done.")
+                System.out.flush()
             } else if (mode == "replace_fact" && factName != null) {
                 val escapedFact = factName.replace("\\", "\\\\").replace("\"", "\\\"")
                 print("   Staging atomic replace for fact '$factName' (uncommitted deleteByQuery)... ")
+                System.out.flush()
                 solr.deleteByQuery(projectName, """dim_fact_type:"$escapedFact"""", commit = false)
                 println("done.")
+                System.out.flush()
             }
         }
 
@@ -89,23 +95,28 @@ class CoreSwapManager(
 
     fun commitAndFinalize(handle: TargetCoreHandle, optimizeSegments: Int?): FinalizeResult {
         print("   Committing index (building DocValues & opening searcher)... ")
+        System.out.flush()
         val commitStartNs = System.nanoTime()
         solr.commit(handle.targetCore)
         if (optimizeSegments != null && optimizeSegments > 0) {
             print("optimizing to $optimizeSegments segment(s)... ")
+            System.out.flush()
             solr.optimize(handle.targetCore, optimizeSegments)
         }
         val commitSec = (System.nanoTime() - commitStartNs) / 1_000_000_000.0
         println(String.format(Locale.US, "done (%.2fs).", commitSec))
+        System.out.flush()
 
         var swapped = false
         if (handle.stagingCore != null) {
             print("   Performing zero-downtime atomic SWAP (${handle.projectName} <-> ${handle.stagingCore})... ")
+            System.out.flush()
             solr.swapCores(handle.projectName, handle.stagingCore)
             handle.targetSlotDir?.let { solr.writeRelativeCoreProperties(it, handle.projectName) }
             solr.unloadCore(handle.stagingCore, deleteData = true)
             swapped = true
             println("done!")
+            System.out.flush()
         }
 
         return FinalizeResult(swapped, commitSec)

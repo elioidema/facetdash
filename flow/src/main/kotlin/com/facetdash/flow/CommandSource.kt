@@ -53,6 +53,9 @@ object CommandSource {
             env[k] = EnvInterpolator.resolve(v) ?: ""
         }
 
+        sink.setStage("running plugin", resolvedCmd.first())
+        println("   Starting command plugin: ${resolvedCmd.joinToString(" ")}")
+        System.out.flush()
         val process = pb.start()
         activeProcessRef?.set(process)
 

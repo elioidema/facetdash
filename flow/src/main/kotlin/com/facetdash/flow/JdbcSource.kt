@@ -20,6 +20,9 @@ object JdbcSource {
         mapper: DocumentMapper,
         sink: RowSink
     ) {
+        sink.setStage("connecting JDBC", "")
+        println("   Connecting to JDBC source...")
+        System.out.flush()
         JdbcDriverLoader.openConnection(flowDir, jdbcCfg).use { opened ->
             val conn = opened.connection
             runCatching { conn.autoCommit = false }
@@ -28,6 +31,9 @@ object JdbcSource {
             val hasWatermarkParam = activeWatermark != null && jdbcCfg.query.contains(":watermark")
             val sqlToRun = if (hasWatermarkParam) jdbcCfg.query.replace(":watermark", "?") else jdbcCfg.query
 
+            sink.setStage("executing SQL", "")
+            println("   Executing SQL query...")
+            System.out.flush()
             val stmt: PreparedStatement = conn.prepareStatement(
                 sqlToRun,
                 ResultSet.TYPE_FORWARD_ONLY,
@@ -67,6 +73,9 @@ object JdbcSource {
                     }
 
                     val compiled = mapper.compile(headerIndex)
+                    sink.setStage("streaming JDBC", "")
+                    println("   SQL cursor ready ($colCount columns); streaming rows...")
+                    System.out.flush()
                     val rowBuffer = Array(colCount) { "" }
                     val docMap = mapper.newDocMap(compiled.fieldNames.size)
 

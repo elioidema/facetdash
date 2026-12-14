@@ -15,6 +15,12 @@ import {
   normalizeHierPaths,
   toggleHierPath,
   isHierDescendantSelected,
+  isFacetMetricSortable,
+  isColumnSortable,
+  parseSolrDateGap,
+  addSolrDateGap,
+  formatDateBucketLabel,
+  parseCustomRange,
 } from "../js/solr-compiler.js";
 import { getFormatOptions } from "../js/metrics.js";
 
@@ -475,4 +481,158 @@ test("multi-select hierarchy supports sibling/cross-branch selection, ancestor/d
       parentLabel: "Technology › Engineering, Commercial › Sales",
     }
   );
+});
+
+test("searchable terms facets use native Solr contains + containsIgnoreCase instead of top-250 client slicing", () => {
+  const dash = {
+    id: "search_facet",
+    facets: [
+      { field: "dim_user", label: "User", type: "terms", limit: 15, searchable: true },
+    ],
+  };
+  const state = createInitialState(dash);
+  state.facetSearch = { dim_user: "alice" };
+  const { solrPayload } = compileSolrQuery(dash, state);
+  const f = solrPayload.facet.f_dim_user;
+  assert.equal(f.contains, "alice");
+  assert.equal(f.containsIgnoreCase, true);
+  assert.equal(f.limit, 15);
+});
+
+test("date gap helpers handle daily, weekly, monthly, quarterly, yearly, and hourly gaps accurately", () => {
+  assert.deepEqual(parseSolrDateGap("+1DAY"), { amount: 1, unit: "DAY" });
+  assert.deepEqual(parseSolrDateGap("+7DAYS"), { amount: 7, unit: "DAY" });
+  assert.deepEqual(parseSolrDateGap("+1WEEK"), { amount: 1, unit: "WEEK" });
+  assert.deepEqual(parseSolrDateGap("+3MONTHS"), { amount: 3, unit: "MONTH" });
+  assert.deepEqual(parseSolrDateGap("+1YEAR"), { amount: 1, unit: "YEAR" });
+  assert.deepEqual(parseSolrDateGap("+6HOURS"), { amount: 6, unit: "HOUR" });
+
+  assert.equal(addSolrDateGap("2026-03-10T00:00:00Z", "+1DAY"), "2026-03-11T00:00:00.000Z");
+  assert.equal(addSolrDateGap("2026-03-10T00:00:00Z", "+7DAYS"), "2026-03-17T00:00:00.000Z");
+  assert.equal(addSolrDateGap("2026-01-01T00:00:00Z", "+3MONTHS"), "2026-04-01T00:00:00.000Z");
+  assert.equal(addSolrDateGap("2026-01-01T00:00:00Z", "+1YEAR"), "2027-01-01T00:00:00.000Z");
+  assert.equal(addSolrDateGap("2026-03-10T06:00:00Z", "+6HOURS"), "2026-03-10T12:00:00.000Z");
+
+  assert.equal(formatDateBucketLabel("2026-03-10T00:00:00Z", "+1DAY"), "2026-03-10");
+  assert.equal(formatDateBucketLabel("2026-03-10T00:00:00Z", "+7DAYS"), "2026-03-10");
+  assert.equal(formatDateBucketLabel("2026-03-01T00:00:00Z", "+1MONTH"), "2026-03");
+  assert.equal(formatDateBucketLabel("2026-01-01T00:00:00Z", "+1YEAR"), "2026");
+  assert.equal(formatDateBucketLabel("2026-03-10T14:30:00Z", "+1HOUR"), "2026-03-10 14:30");
+});
+
+test("chart date_range and numeric range support exclude_self, fallback bounds, and accurate bucket labels", () => {
+  const dash = {
+    id: "range_charts",
+    currency: "EUR",
+    charts: [
+      {
+        id: "daily_edits",
+        title: "Daily Edits",
+        type: "line",
+        exclude_self: true,
+        facet: { field: "dt_event", type: "date_range", gap: "+1DAY" },
+        metrics: [{ expr: "count()", label: "Edits", format: "integer" }],
+      },
+      {
+        id: "price_dist",
+        title: "Price Distribution",
+        type: "bar",
+        exclude_self: true,
+        facet: { field: "num_price", type: "range" },
+        metrics: [{ expr: "count()", label: "Items", format: "integer" }],
+      },
+    ],
+  };
+  const state = createInitialState(dash);
+  const { solrPayload, derivedMap } = compileSolrQuery(dash, state);
+
+  // Fallback bounds & exclude_self domain
+  assert.equal(solrPayload.facet.c_daily_edits.start, "2025-01-01T00:00:00Z");
+  assert.equal(solrPayload.facet.c_daily_edits.end, "2027-01-01T00:00:00Z");
+  assert.equal(solrPayload.facet.c_daily_edits.gap, "+1DAY");
+  assert.deepEqual(solrPayload.facet.c_daily_edits.domain, { excludeTags: "dt_event" });
+
+  assert.equal(solrPayload.facet.c_price_dist.start, 0);
+  assert.equal(solrPayload.facet.c_price_dist.end, 2500);
+  assert.equal(solrPayload.facet.c_price_dist.gap, 500);
+  assert.deepEqual(solrPayload.facet.c_price_dist.domain, { excludeTags: "num_price" });
+
+  // Parsed labels preserve daily date & range interval
+  const parsed = parseSolrResponse(
+    dash,
+    {
+      response: { numFound: 10, docs: [] },
+      facets: {
+        count: 10,
+        c_daily_edits: {
+          buckets: [
+            { val: "2026-03-10T00:00:00Z", count: 4 },
+            { val: "2026-03-11T00:00:00Z", count: 6 },
+          ],
+        },
+        c_price_dist: {
+          buckets: [{ val: 0, count: 7 }, { val: 500, count: 3 }],
+        },
+      },
+    },
+    derivedMap,
+    state,
+    getFormatOptions(dash, {})
+  );
+  assert.deepEqual(
+    parsed.charts[0].buckets.map((b) => b.label),
+    ["2026-03-10", "2026-03-11"]
+  );
+  assert.deepEqual(
+    parsed.charts[1].buckets.map((b) => b.label),
+    ["€0 – €500", "€500 – €1000"]
+  );
+});
+
+test("isFacetMetricSortable and isColumnSortable guard against unsupported Solr sort configurations", () => {
+  assert.equal(isFacetMetricSortable({ field: "dim_brand", type: "terms", metric: "sum(num_sales)" }), true);
+  assert.equal(isFacetMetricSortable({ field: "dt_order", type: "date_range", metric: "sum(num_sales)" }), false);
+  assert.equal(isFacetMetricSortable({ field: "num_price", type: "range", metric: "sum(num_sales)" }), false);
+  assert.equal(isFacetMetricSortable({ field: "dim_brand", type: "terms", metric: "count(dim_region)" }), false);
+  assert.equal(isFacetMetricSortable({ field: "dim_brand", type: "terms", metric: "count(txt_title)" }), false);
+  assert.equal(isFacetMetricSortable({ field: "dim_brand", type: "terms", metric: "count()" }), false);
+  assert.equal(isFacetMetricSortable({ field: "dim_brand", type: "terms" }), false);
+
+  const schema = [
+    { name: "txt_title", type: "text_general" },
+    { name: "custom_notes", type: "text_en" },
+    { name: "dim_brand", type: "string" },
+    { name: "num_sales", type: "pdouble" },
+  ];
+  assert.equal(isColumnSortable({ field: "txt_title" }, schema), false);
+  assert.equal(isColumnSortable({ field: "txt_summary" }, []), false);
+  assert.equal(isColumnSortable({ field: "_text_" }, schema), false);
+  assert.equal(isColumnSortable({ field: "custom_notes" }, schema), false);
+  assert.equal(isColumnSortable({ field: "dim_brand", sortable: false }, schema), false);
+  assert.equal(isColumnSortable({ field: "dim_brand" }, schema), true);
+  assert.equal(isColumnSortable({ field: "num_sales" }, schema), true);
+  assert.equal(isColumnSortable({ field: "dt_order" }, schema), true);
+});
+
+test("parseCustomRange rejects invalid/NaN values and normalizes inverted numeric and date bounds", () => {
+  const eur = getFormatOptions({ currency: "EUR", locale: "en-US" });
+  const numDef = { field: "num_price", type: "range", format: "currency" };
+  assert.equal(parseCustomRange(numDef, "", "", eur), null);
+  assert.equal(parseCustomRange(numDef, "abc", "100", eur), null);
+  assert.equal(parseCustomRange(numDef, "10", "Infinity", eur), null);
+
+  const swappedNum = parseCustomRange(numDef, "500", "100", eur);
+  assert.equal(swappedNum.start, 100);
+  assert.equal(swappedNum.end, 500);
+  assert.equal(swappedNum.label, "€100 – €500");
+
+  const dateDef = { field: "dt_order", type: "date_range" };
+  assert.equal(parseCustomRange(dateDef, "not-a-date", "2026-05-01", eur), null);
+  assert.equal(parseCustomRange(dateDef, "2026-02-31", "", eur), null);
+
+  const swappedDate = parseCustomRange(dateDef, "2026-06-30", "2026-01-01", eur);
+  assert.equal(swappedDate.start, "2026-01-01T00:00:00Z");
+  assert.equal(swappedDate.end, "2026-06-30T23:59:59Z");
+  assert.equal(swappedDate.min, "2026-01-01");
+  assert.equal(swappedDate.max, "2026-06-30");
 });

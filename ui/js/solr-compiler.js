@@ -4,6 +4,106 @@ import { parseDerivedExpr, evalDerived, getCurrencySymbol } from "./metrics.js";
  * Translates user-friendly aggregation aliases into native Solr JSON Facet functions
  * while preserving full backwards compatibility with native Solr syntax (e.g. hll(), unique()).
  */
+export function isFacetMetricSortable(def) {
+  if (!def || !def.metric || def.type === "range" || def.type === "date_range") return false;
+  return compileMetricExpr(def.metric).kind === "scalar";
+}
+
+export function isColumnSortable(col, schemaFields = []) {
+  if (!col || !col.field || col.sortable === false) return false;
+  const field = String(col.field);
+  if (field === "_text_" || field.startsWith("txt_")) return false;
+  if (Array.isArray(schemaFields) && schemaFields.length > 0) {
+    const meta = schemaFields.find((f) => f && f.name === field);
+    if (meta?.type && /^text/i.test(String(meta.type))) return false;
+  }
+  return true;
+}
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoDate(s) {
+  if (!ISO_DATE_RE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+export function parseCustomRange(def, rawMinInput, rawMaxInput, formatOpts = {}, t = null) {
+  const rawMin = String(rawMinInput ?? "").trim();
+  const rawMax = String(rawMaxInput ?? "").trim();
+  if (!rawMin && !rawMax) return null;
+
+  if (def?.type === "date_range") {
+    if (rawMin && !isValidIsoDate(rawMin)) return null;
+    if (rawMax && !isValidIsoDate(rawMax)) return null;
+    let lo = rawMin;
+    let hi = rawMax;
+    if (lo && hi && lo > hi) [lo, hi] = [hi, lo];
+    const start = lo ? `${lo}T00:00:00Z` : "*";
+    const end = hi ? `${hi}T23:59:59Z` : "*";
+    const label = t
+      ? t("facet.rangeTo", { start: lo || "…", end: hi || "…" })
+      : `${lo || "…"} to ${hi || "…"}`;
+    return { start, end, label, inclusive: true, min: lo, max: hi };
+  }
+
+  let nMin = null;
+  let nMax = null;
+  if (rawMin !== "") {
+    nMin = Number(rawMin);
+    if (!Number.isFinite(nMin)) return null;
+  }
+  if (rawMax !== "") {
+    nMax = Number(rawMax);
+    if (!Number.isFinite(nMax)) return null;
+  }
+  let loStr = rawMin;
+  let hiStr = rawMax;
+  if (nMin !== null && nMax !== null && nMin > nMax) {
+    [nMin, nMax] = [nMax, nMin];
+    [loStr, hiStr] = [rawMax, rawMin];
+  }
+  const start = nMin !== null ? nMin : "*";
+  const end = nMax !== null ? nMax : "*";
+  const isPlainNum = def?.format === "number" || def?.format === "integer";
+  const sym = isPlainNum ? "" : (formatOpts?.currencySymbol || "$");
+  const label = `${sym}${loStr !== "" ? loStr : "0"} – ${hiStr !== "" ? `${sym}${hiStr}` : "∞"}`;
+  return { start, end, label, inclusive: true, min: loStr, max: hiStr };
+}
+
+const SOLR_DATE_GAP_RE = /^\+?(\d+)\s*(YEAR|YEARS|MONTH|MONTHS|WEEK|WEEKS|DAY|DAYS|HOUR|HOURS|MINUTE|MINUTES)$/i;
+
+export function parseSolrDateGap(gap = "+1MONTH") {
+  const m = String(gap || "+1MONTH").trim().match(SOLR_DATE_GAP_RE);
+  if (!m) return { amount: 1, unit: "MONTH" };
+  const amount = Math.max(1, parseInt(m[1], 10) || 1);
+  const rawUnit = m[2].toUpperCase();
+  const unit = rawUnit.endsWith("S") ? rawUnit.slice(0, -1) : rawUnit;
+  return { amount, unit };
+}
+
+export function addSolrDateGap(isoStart, gap = "+1MONTH") {
+  const d = new Date(String(isoStart));
+  if (Number.isNaN(d.getTime())) return String(isoStart);
+  const { amount, unit } = parseSolrDateGap(gap);
+  if (unit === "YEAR") d.setUTCFullYear(d.getUTCFullYear() + amount);
+  else if (unit === "MONTH") d.setUTCMonth(d.getUTCMonth() + amount);
+  else if (unit === "WEEK") d.setUTCDate(d.getUTCDate() + amount * 7);
+  else if (unit === "DAY") d.setUTCDate(d.getUTCDate() + amount);
+  else if (unit === "HOUR") d.setUTCHours(d.getUTCHours() + amount);
+  else if (unit === "MINUTE") d.setUTCMinutes(d.getUTCMinutes() + amount);
+  return d.toISOString();
+}
+
+export function formatDateBucketLabel(isoStr, gap = "+1MONTH") {
+  const s = String(isoStr || "");
+  const { unit } = parseSolrDateGap(gap);
+  if (unit === "YEAR") return s.slice(0, 4);
+  if (unit === "MONTH") return s.slice(0, 7);
+  if (unit === "HOUR" || unit === "MINUTE") return s.slice(0, 16).replace("T", " ");
+  return s.slice(0, 10);
+}
+
 export function normalizeSolrExpr(expr) {
   if (!expr || typeof expr !== "string") return expr;
   return expr
@@ -514,11 +614,15 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
       const obj = {
         type: "terms",
         field: f.field,
-        limit: searchStr ? Math.max(limit, 250) : limit,
+        limit,
         numBuckets: true,
         mincount: 1,
         sort: sortClause,
       };
+      if (searchStr) {
+        obj.contains = searchStr;
+        obj.containsIgnoreCase = true;
+      }
       if (excludeTag) obj.domain = { excludeTags: excludeTag };
       if (subFacet) obj.facet = subFacet;
       facet[key] = obj;
@@ -551,15 +655,17 @@ export function compileSolrQuery(dashboard, state, schemaFields = [], factMap = 
 
     const cf = ch.facet || {};
     if (cf.type === "date_range" || cf.type === "range") {
-      facet[key] = {
+      const obj = {
         type: "range",
         field: cf.field,
-        start: cf.start,
-        end: cf.end,
-        gap: cf.gap,
+        start: cf.start ?? (cf.type === "date_range" ? "2025-01-01T00:00:00Z" : 0),
+        end: cf.end ?? (cf.type === "date_range" ? "2027-01-01T00:00:00Z" : 2500),
+        gap: cf.gap ?? (cf.type === "date_range" ? "+1MONTH" : 500),
         mincount: 1,
         facet: subFacet,
       };
+      if (ch.exclude_self && cf.field) obj.domain = { excludeTags: cf.field };
+      facet[key] = obj;
     } else {
       const obj = {
         type: "terms",
@@ -750,7 +856,7 @@ export function parseSolrResponse(dashboard, raw, derivedMap, state = null, form
         const isPlainNum = f.format === "number" || f.format === "integer";
         label = isPlainNum ? `${start} – ${end}` : `${sym}${start} – ${sym}${end}`;
       } else if (f.type === "date_range") {
-        label = String(b.val).slice(0, 10);
+        label = formatDateBucketLabel(b.val, f.gap || "+6MONTHS");
       }
       return {
         val: b.val,
@@ -759,11 +865,12 @@ export function parseSolrResponse(dashboard, raw, derivedMap, state = null, form
         metricVal: b.m !== undefined ? readMetricVal(b.m) : null,
       };
     });
-    if (searchNeedle) {
+    const isClientFiltered = Boolean(searchNeedle) && f.type && f.type !== "terms";
+    if (isClientFiltered) {
       buckets = buckets.filter((b) => b.label.toLowerCase().includes(searchNeedle));
     }
     const maxMetric = buckets.reduce((acc, b) => Math.max(acc, Number(b.metricVal ?? b.count ?? 0)), 0);
-    const numBuckets = searchNeedle ? buckets.length : (rawF.numBuckets ?? buckets.length);
+    const numBuckets = isClientFiltered ? buckets.length : (rawF.numBuckets ?? buckets.length);
     return { def: f, buckets, maxMetric, numBuckets };
   });
 
@@ -777,7 +884,15 @@ export function parseSolrResponse(dashboard, raw, derivedMap, state = null, form
     const seriesSeen = new Set();
 
     const buckets = (rawC.buckets || []).map((b) => {
-      const label = ch.facet?.type === "date_range" ? String(b.val).slice(0, 7) : String(b.val);
+      let label = String(b.val);
+      if (ch.facet?.type === "date_range") {
+        label = formatDateBucketLabel(b.val, ch.facet?.gap || "+1MONTH");
+      } else if (ch.facet?.type === "range") {
+        const start = Number(b.val);
+        const end = start + Number(ch.facet?.gap ?? 500);
+        const isPlainNum = ch.facet?.format === "number" || ch.facet?.format === "integer";
+        label = isPlainNum ? `${start} – ${end}` : `${sym}${start} – ${sym}${end}`;
+      }
       const metrics = {};
       for (const m of ch.metrics || []) {
         metrics[m.id] = isGlobalCountExpr(m.expr) ? b.count : readMetricVal(b[m.id]);

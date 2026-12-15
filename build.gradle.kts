@@ -94,7 +94,6 @@ val distBundle by tasks.registering {
 
     inputs.dir(layout.projectDirectory.dir("ui"))
     inputs.dir(layout.projectDirectory.dir("solr-config"))
-    inputs.dir(layout.projectDirectory.dir("sample-projects"))
     inputs.file(layout.projectDirectory.file("LICENSE"))
     inputs.file(layout.projectDirectory.file("NOTICE"))
     outputs.dir(distRoot)
@@ -215,25 +214,32 @@ val distBundle by tasks.registering {
             into(uiDest)
         }
 
-        // 6. Seed sample projects (preserving any existing ingested/swapped slot inside dist!)
-        val demoSrc = layout.projectDirectory.dir("sample-projects").asFile
-        demoSrc.listFiles { f -> f.isDirectory }?.forEach { proj ->
-            val targetProj = projectsDir.resolve(proj.name)
-            val dataDir = targetProj.resolve("data")
-            val hasOtherActiveSlot = dataDir.resolve("slot_b/core.properties").exists() ||
-                dataDir.resolve("core.properties").exists()
-            copy {
-                from(proj) {
-                    if (hasOtherActiveSlot) {
-                        exclude("data/slot_a/core.properties")
-                    }
-                }
-                into(targetProj)
-            }
-            dataDir.mkdirs()
-            targetProj.resolve("flow").mkdirs()
-            targetProj.resolve("dashboards").mkdirs()
-        }
+        // 6. Keep projects/ clean & empty by default; sample projects are scaffolded on demand via `flow generate`
+        val projectsReadme = projectsDir.resolve("README.txt")
+        projectsReadme.writeText(
+            """
+            FacetDash Projects Directory
+
+            This folder starts empty. Generate a ready-to-explore sample project or initialize your own
+            from the facetdash/ root directory:
+
+              # Retail sales (50K rows)
+              ./engine/bin/flow.sh generate demo_retail --rows 50000
+              ./engine/bin/flow.sh run demo_retail
+
+              # More sample projects (helpdesk, website, finance, jdbc, wikimedia):
+              ./engine/bin/flow.sh generate demo_helpdesk --industry helpdesk --language nl --rows 50000
+              ./engine/bin/flow.sh generate demo_website --industry website --rows 50000
+              ./engine/bin/flow.sh generate demo_finance --industry finance --rows 36000
+              ./engine/bin/flow.sh generate demo_jdbc_store --industry jdbc
+              ./engine/bin/flow.sh generate demo_wikimedia_live --industry wikimedia
+
+              # Or create your own project:
+              ./engine/bin/flow.sh init my_project
+
+            On Windows PowerShell / cmd.exe, replace ./engine/bin/flow.sh with .\engine\bin\flow.cmd.
+            """.trimIndent() + "\n"
+        )
 
         // 7. Include LICENSE and NOTICE at bundle root
         copy {
@@ -253,24 +259,14 @@ val distZip by tasks.registering(Zip::class) {
     archiveVersion.set(project.version.toString())
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     into("facetdash") {
-        // Package engine/ + LICENSE + NOTICE from distRoot, excluding mutable projects/ & runtime logs
+        // Package engine/ + LICENSE + NOTICE + clean projects/README.txt (sample projects are created via `flow generate`)
         from(distRoot) {
             exclude("engine/runtime/pids/**")
             exclude("engine/solr/server/logs/**")
             exclude("projects/**")
         }
-        // Always package pristine sample-projects/ (never mutated test/swap slots like slot_b/core.properties)
-        from(layout.projectDirectory.dir("sample-projects")) {
+        from(distRoot.map { it.file("projects/README.txt") }) {
             into("projects")
-            exclude("*/data/index/**")
-            exclude("*/data/slot_*/index/**")
-            exclude("*/data/slot_b/**")
-            exclude("*/data/.watermark*")
-            exclude("*/flow/sources/*.csv")
-            exclude("*/flow/sources/*.db")
-            exclude("*/flow/sources/*.mv.db")
-            exclude("*/flow/sources/*.trace.db")
-            exclude("*/flow/drivers/*.jar")
         }
     }
 }

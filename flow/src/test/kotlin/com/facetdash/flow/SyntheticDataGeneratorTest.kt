@@ -22,6 +22,12 @@ class SyntheticDataGeneratorTest {
         assertEquals(SyntheticIndustry.RETAIL, SyntheticIndustry.parse("retail"))
         assertEquals(SyntheticIndustry.HELPDESK, SyntheticIndustry.parse("HELPDESK"))
         assertEquals(SyntheticIndustry.WEBSITE, SyntheticIndustry.parse("Website"))
+        assertEquals(SyntheticIndustry.JDBC, SyntheticIndustry.parse("jdbc"))
+        assertEquals(SyntheticIndustry.WIKIMEDIA, SyntheticIndustry.parse("wikimedia"))
+        assertEquals(SyntheticIndustry.JDBC, SyntheticIndustry.inferFromProjectName("demo_jdbc_store"))
+        assertEquals(SyntheticIndustry.WIKIMEDIA, SyntheticIndustry.inferFromProjectName("demo_wikimedia_live"))
+        assertEquals(SyntheticIndustry.FINANCE, SyntheticIndustry.inferFromProjectName("demo_finance"))
+        assertEquals(SyntheticIndustry.RETAIL, SyntheticIndustry.inferFromProjectName("my_custom_shop"))
         assertEquals(SyntheticLanguage.EN, SyntheticLanguage.parse("en"))
         assertEquals(SyntheticLanguage.NL, SyntheticLanguage.parse("NL"))
 
@@ -31,7 +37,7 @@ class SyntheticDataGeneratorTest {
 
     @Test
     fun `generates valid, deterministic CSVs and self-validating projects for all industries and languages`(@TempDir tmp: Path) {
-        for (industry in SyntheticIndustry.entries) {
+        for (industry in SyntheticIndustry.entries.filter { it.generatesCsv }) {
             for (lang in SyntheticLanguage.entries) {
                 val name = "${industry.cliName}_${lang.cliName}"
                 val projDir = tmp.resolve(name)
@@ -88,6 +94,26 @@ class SyntheticDataGeneratorTest {
         assertEquals(customFlow, Files.readString(projDir.resolve("flow/flow.yaml")))
         assertEquals(customDash, Files.readString(projDir.resolve("dashboards/custom.yaml")))
         assertEquals(1, Files.list(projDir.resolve("dashboards")).use { it.count() })
+    }
+
+    @Test
+    fun `flow generate scaffolds runnable jdbc and wikimedia sample projects on demand`(@TempDir tmp: Path) {
+        assertEquals(0, runCli(arrayOf("generate", "demo_jdbc_store", "--projects-dir", tmp.toString())))
+        val jdbcDir = tmp.resolve("demo_jdbc_store")
+        assertTrue(Files.isRegularFile(jdbcDir.resolve("flow/flow.yaml")))
+        assertTrue(Files.isRegularFile(jdbcDir.resolve("flow/sources/StoreDb.java")))
+        assertTrue(Files.isRegularFile(jdbcDir.resolve("dashboards/music_store.yaml")))
+        val jdbcReport = ProjectValidator.validate("demo_jdbc_store", jdbcDir)
+        assertTrue(jdbcReport.isValid, "Scaffolded jdbc project failed validation: ${jdbcReport.errors}")
+
+        assertEquals(0, runCli(arrayOf("generate", "demo_wikimedia_live", "--projects-dir", tmp.toString())))
+        val wikiDir = tmp.resolve("demo_wikimedia_live")
+        assertTrue(Files.isRegularFile(wikiDir.resolve("flow/flow.yaml")))
+        assertTrue(Files.isRegularFile(wikiDir.resolve("flow/sources/StreamWikimedia.java")))
+        assertTrue(Files.isRegularFile(wikiDir.resolve("flow/sources/fetch_stream.sh")))
+        assertTrue(Files.isRegularFile(wikiDir.resolve("dashboards/live_edits.yaml")))
+        val wikiReport = ProjectValidator.validate("demo_wikimedia_live", wikiDir)
+        assertTrue(wikiReport.isValid, "Scaffolded wikimedia project failed validation: ${wikiReport.errors}")
     }
 
     @Test

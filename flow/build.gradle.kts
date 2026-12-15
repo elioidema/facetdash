@@ -45,6 +45,15 @@ tasks.processResources {
     }
     from("../sample-projects/demo_finance/dashboards/actuals_vs_budget.yaml") { into("templates/finance/dashboards/en") }
 
+    from("../sample-projects/demo_jdbc_store/flow/flow.yaml") { into("templates/jdbc/flow") }
+    from("../sample-projects/demo_jdbc_store/flow/sources/StoreDb.java") { into("templates/jdbc/flow/sources") }
+    from("../sample-projects/demo_jdbc_store/dashboards/music_store.yaml") { into("templates/jdbc/dashboards/en") }
+
+    from("../sample-projects/demo_wikimedia_live/flow/flow.yaml") { into("templates/wikimedia/flow") }
+    from("../sample-projects/demo_wikimedia_live/flow/sources/StreamWikimedia.java") { into("templates/wikimedia/flow/sources") }
+    from("../sample-projects/demo_wikimedia_live/flow/sources/fetch_stream.sh") { into("templates/wikimedia/flow/sources") }
+    from("../sample-projects/demo_wikimedia_live/dashboards/live_edits.yaml") { into("templates/wikimedia/dashboards/en") }
+
     // Bundle canonical Draft-07 JSON Schemas from ui/schemas/ (single source of truth for CLI & browser)
     from("../ui/schemas") {
         include("*.schema.json")

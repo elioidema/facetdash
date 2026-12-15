@@ -68,6 +68,7 @@ jobs:
           mkdir -p /tmp/verify-release-zip
           unzip -q build/distributions/facetdash-*.zip -d /tmp/verify-release-zip
           cd /tmp/verify-release-zip/facetdash
+          test -z "$(find projects -mindepth 1 -maxdepth 1 -type d)"
           trap './engine/bin/stop.sh || true' EXIT
           HEAP=1g ./engine/bin/start.sh
           STATUS_JSON="$(curl -fsS 'http://localhost:8080/solr/admin/cores?action=STATUS&wt=json')"
@@ -76,11 +77,20 @@ jobs:
           data = json.loads(sys.argv[1])
           failures = data.get("initFailures") or {}
           cores = sorted((data.get("status") or {}).keys())
-          print("Loaded cores from fresh zip:", cores)
+          print("Initial cores from fresh zip:", cores)
           assert not failures, f"Solr initFailures in release zip: {failures}"
-          assert len(cores) >= 6, f"Expected 6 sample cores, got: {cores}"
+          assert cores == [], f"Expected empty projects/ (0 cores) on fresh unpack, got: {cores}"
           ' "$STATUS_JSON"
           curl -fsS 'http://localhost:8080/' | grep -q 'FacetDash'
+          ./engine/bin/flow.sh generate demo_retail --rows 200
+          ./engine/bin/flow.sh run demo_retail
+          AFTER_JSON="$(curl -fsS 'http://localhost:8080/solr/admin/cores?action=STATUS&wt=json')"
+          python3 -c '
+          import json, sys
+          data = json.loads(sys.argv[1])
+          assert "demo_retail" in (data.get("status") or {}), f"demo_retail missing after generate+run: {data}"
+          assert data["status"]["demo_retail"]["index"]["numDocs"] == 200
+          ' "$AFTER_JSON"
           ./engine/bin/stop.sh
           trap - EXIT
 

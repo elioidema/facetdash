@@ -97,34 +97,53 @@ private fun executeCli(args: Array<String>): Int {
         }
         "generate" -> {
             val project = positional.firstOrNull()
-                ?: fail("Usage: flow generate <project-name> [--rows N] [--industry retail|helpdesk|website|finance] [--language en|nl]")
+                ?: fail("Usage: flow generate <project-name> [--rows N] [--industry retail|helpdesk|website|finance|jdbc|wikimedia] [--language en|nl]")
             val industry = try {
-                SyntheticIndustry.parse(options["industry"] ?: "retail")
+                options["industry"]?.let { SyntheticIndustry.parse(it) }
+                    ?: SyntheticIndustry.inferFromProjectName(project)
             } catch (e: IllegalArgumentException) {
                 fail(e.message ?: "Invalid --industry value.")
             }
-            val defaultRows = if (industry == SyntheticIndustry.FINANCE) 36_000L else 5_000_000L
-            val rows = options["rows"]?.let { raw ->
-                raw.toLongOrNull()?.takeIf { it > 0 } ?: fail("Invalid --rows value '$raw'. Must be a positive integer.")
-            } ?: defaultRows
             val language = try {
                 SyntheticLanguage.parse(options["language"] ?: "en")
             } catch (e: IllegalArgumentException) {
                 fail(e.message ?: "Invalid --language value.")
             }
             val projectDir = projectsDir.resolve(project)
-            val explicitOut = options["output"]?.let { Paths.get(it) }
-            val outFile = explicitOut ?: projectDir.resolve("flow/sources/${industry.defaultCsvName}")
-            if (explicitOut == null) {
+            if (!industry.generatesCsv) {
+                println("== Scaffolding ${industry.cliName} sample project '$project' -> $projectDir ==")
                 SyntheticDataGenerator.scaffoldProjectIfMissing(
                     projectDir = projectDir,
                     projectName = project,
                     industry = industry,
-                    language = language,
-                    csvFileName = industry.defaultCsvName
+                    language = language
                 )
+                if (industry == SyntheticIndustry.JDBC) {
+                    println("   Next steps:")
+                    println("     1. Seed embedded H2 DB: java projects/$project/flow/sources/StoreDb.java --init")
+                    println("     2. Ingest into Solr:    flow run $project")
+                } else if (industry == SyntheticIndustry.WIKIMEDIA) {
+                    println("   Next step:")
+                    println("     Stream live edits:      flow run $project --max-events 500")
+                }
+            } else {
+                val defaultRows = if (industry == SyntheticIndustry.FINANCE) 36_000L else 5_000_000L
+                val rows = options["rows"]?.let { raw ->
+                    raw.toLongOrNull()?.takeIf { it > 0 } ?: fail("Invalid --rows value '$raw'. Must be a positive integer.")
+                } ?: defaultRows
+                val explicitOut = options["output"]?.let { Paths.get(it) }
+                val outFile = explicitOut ?: projectDir.resolve("flow/sources/${industry.defaultCsvName}")
+                if (explicitOut == null) {
+                    SyntheticDataGenerator.scaffoldProjectIfMissing(
+                        projectDir = projectDir,
+                        projectName = project,
+                        industry = industry,
+                        language = language,
+                        csvFileName = industry.defaultCsvName
+                    )
+                }
+                SyntheticDataGenerator.generate(outFile, rows, industry, language)
             }
-            SyntheticDataGenerator.generate(outFile, rows, industry, language)
         }
         "validate" -> {
             val project = positional.firstOrNull() ?: fail("Usage: flow validate <project-name> [--file <name.yaml>]")
@@ -343,11 +362,13 @@ private fun printUsage() {
 
           generate <project> [options]        Generate synthetic demo data (+ flow config & dashboard if new)
             --rows <N>                        Number of rows to generate (default: 5000000; finance actuals default: 36000)
-            --industry <name>                 Dataset domain: retail | helpdesk | website | finance (default: retail)
-                                                retail   - Orders, SKUs, categories, revenue & margins
-                                                helpdesk - Support tickets, searchable text, resolution & SLA hours
-                                                website  - Sessions, traffic sources, landing pages & conversions
-                                                finance  - Multi-fact actuals (day/team/GL) + monthly budget (month/dept/acct)
+            --industry <name>                 Dataset domain: retail | helpdesk | website | finance | jdbc | wikimedia
+                                                retail    - Orders, SKUs, categories, revenue & margins
+                                                helpdesk  - Support tickets, searchable text, resolution & SLA hours
+                                                website   - Sessions, traffic sources, landing pages & conversions
+                                                finance   - Multi-fact actuals (day/team/GL) + monthly budget (month/dept/acct)
+                                                jdbc      - Embedded H2 SQL music store with incremental watermarks
+                                                wikimedia - Live Wikipedia & Wikidata SSE JSONL stream
             --language <code>                 Dataset & dashboard language: en | nl (default: en)
             --output <path>                   Write CSV to a custom file path (skips project scaffolding)
 

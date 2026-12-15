@@ -69,9 +69,11 @@ FacetDash is built around six core principles (see [MANIFESTO.md](MANIFESTO.md) 
    .\engine\bin\flow.cmd run demo_finance
 
    # Real-time public stream (Wikimedia live edits via JSONL-over-stdio):
+   .\engine\bin\flow.cmd generate demo_wikimedia_live --industry wikimedia
    .\engine\bin\flow.cmd run demo_wikimedia_live --max-events 100
 
    # Incremental SQL/JDBC sync with high-watermark (embedded pure-Java H2 music store):
+   .\engine\bin\flow.cmd generate demo_jdbc_store --industry jdbc
    java projects/demo_jdbc_store/flow/sources/StoreDb.java --init
    .\engine\bin\flow.cmd run demo_jdbc_store
    java projects/demo_jdbc_store/flow/sources/StoreDb.java --append 250
@@ -104,9 +106,9 @@ cd build/dist/facetdash
 
 ---
 
-## Included Sample Projects
+## Built-In Sample Projects (`flow generate`)
 
-Six self-contained projects ship under `projects/` (and `sample-projects/` in source) covering every core pattern with no external database server or API keys required:
+The portable `projects/` folder starts clean and empty — run `flow generate` to scaffold any of the six sample projects (stored in `sample-projects/` in source and bundled inside `flow`) into `projects/` with zero external database servers or API keys required:
 
 | Project | What It Demonstrates | Try It (`flow.sh` / `flow.cmd`) |
 | :--- | :--- | :--- |
@@ -114,8 +116,8 @@ Six self-contained projects ship under `projects/` (and `sample-projects/` in so
 | **`demo_helpdesk`** | Dutch (`nl`) UI + EUR currency, SLA & resolution analytics, partial-word search (`postgr` → `PostgreSQL`) | `flow generate demo_helpdesk --industry helpdesk --language nl --rows 50000` → `flow run demo_helpdesk` |
 | **`demo_website`** | Web traffic sources, campaigns, landing pages, sessions & conversion funnels | `flow generate demo_website --industry website --language en --rows 50000` → `flow run demo_website` |
 | **`demo_finance`** | **Multi-fact mixed-grain analytics**: daily/team/GL actuals + monthly/department/account budget, `hierarchies.yaml` rollups, scoped filters, `replace_fact` reloads (`en` / `nl`) | `flow generate demo_finance --industry finance --rows 36000` → `flow run demo_finance` |
-| **`demo_wikimedia_live`** | **Near-real-time public SSE stream**: live Wikipedia & Wikidata edits via JSONL-over-stdio (`StreamWikimedia.java` / `fetch_stream.sh`, 2s `softCommit`, no API key) | `flow run demo_wikimedia_live --max-events 100` *(omit `--max-events` for continuous streaming)* |
-| **`demo_jdbc_store`** | **Incremental SQL/JDBC high-watermark**: 7-table H2 (`MODE=PostgreSQL`) music store (`--init` auto-downloads the SHA-256-verified H2 driver; `--append 250` proves delta sync) | `java projects/demo_jdbc_store/flow/sources/StoreDb.java --init` → `flow run demo_jdbc_store` |
+| **`demo_wikimedia_live`** | **Near-real-time public SSE stream**: live Wikipedia & Wikidata edits via JSONL-over-stdio (`StreamWikimedia.java` / `fetch_stream.sh`, 2s `softCommit`, no API key) | `flow generate demo_wikimedia_live --industry wikimedia` → `flow run demo_wikimedia_live --max-events 100` |
+| **`demo_jdbc_store`** | **Incremental SQL/JDBC high-watermark**: 7-table H2 (`MODE=PostgreSQL`) music store (`--init` auto-downloads the SHA-256-verified H2 driver; `--append 250` proves delta sync) | `flow generate demo_jdbc_store --industry jdbc` → `java projects/demo_jdbc_store/flow/sources/StoreDb.java --init` → `flow run demo_jdbc_store` |
 
 ---
 

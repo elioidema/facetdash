@@ -125,6 +125,7 @@ jobs:
           ./build/dist/facetdash/engine/bin/flow.sh run demo_finance
           ./build/dist/facetdash/engine/bin/flow.sh generate demo_helpdesk --industry helpdesk --language nl --rows 500
           ./build/dist/facetdash/engine/bin/flow.sh run demo_helpdesk
+          ./build/dist/facetdash/engine/bin/flow.sh generate demo_jdbc_store --industry jdbc
           java build/dist/facetdash/projects/demo_jdbc_store/flow/sources/StoreDb.java --init --rows 250 --flow-dir build/dist/facetdash/projects/demo_jdbc_store/flow
           ./build/dist/facetdash/engine/bin/flow.sh run demo_jdbc_store
 

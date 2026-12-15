@@ -5,11 +5,17 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
 
-enum class SyntheticIndustry(val cliName: String, val defaultCsvName: String) {
+enum class SyntheticIndustry(
+    val cliName: String,
+    val defaultCsvName: String,
+    val generatesCsv: Boolean = true
+) {
     RETAIL("retail", "sales.csv"),
     HELPDESK("helpdesk", "tickets.csv"),
     WEBSITE("website", "traffic.csv"),
-    FINANCE("finance", "actuals.csv");
+    FINANCE("finance", "actuals.csv"),
+    JDBC("jdbc", "", generatesCsv = false),
+    WIKIMEDIA("wikimedia", "", generatesCsv = false);
 
     companion object {
         fun parse(raw: String): SyntheticIndustry =
@@ -17,6 +23,15 @@ enum class SyntheticIndustry(val cliName: String, val defaultCsvName: String) {
                 ?: throw IllegalArgumentException(
                     "Invalid --industry '$raw'. Supported values: ${entries.joinToString(", ") { it.cliName }}"
                 )
+
+        fun inferFromProjectName(projectName: String): SyntheticIndustry = when (projectName.trim().lowercase()) {
+            "demo_helpdesk" -> HELPDESK
+            "demo_website" -> WEBSITE
+            "demo_finance" -> FINANCE
+            "demo_jdbc_store" -> JDBC
+            "demo_wikimedia_live" -> WIKIMEDIA
+            else -> RETAIL
+        }
     }
 }
 
@@ -62,6 +77,8 @@ object SyntheticDataGenerator {
             SyntheticIndustry.HELPDESK -> HelpdeskGenerator.generate(outputCsv, rows, language, seed, startNs)
             SyntheticIndustry.WEBSITE -> WebsiteGenerator.generate(outputCsv, rows, language, seed, startNs)
             SyntheticIndustry.FINANCE -> FinanceGenerator.generate(outputCsv, rows, language, seed, startNs)
+            SyntheticIndustry.JDBC, SyntheticIndustry.WIKIMEDIA ->
+                throw IllegalArgumentException("Industry '${industry.cliName}' scaffolds runnable source scripts instead of a static CSV.")
         }
 
         val elapsed = (System.nanoTime() - startNs) / 1_000_000_000.0
@@ -117,6 +134,34 @@ object SyntheticDataGenerator {
                 Files.writeString(budgetYaml, buildFinanceBudgetFlowYaml(), StandardCharsets.UTF_8)
                 println("   Created flow config: $budgetYaml")
             }
+        } else if (industry == SyntheticIndustry.JDBC) {
+            val flowYaml = flowDir.resolve("flow.yaml")
+            if (!Files.exists(flowYaml)) {
+                Files.writeString(flowYaml, loadResource("templates/jdbc/flow/flow.yaml"), StandardCharsets.UTF_8)
+                println("   Created flow config: $flowYaml")
+            }
+            val storeDb = flowDir.resolve("sources/StoreDb.java")
+            if (!Files.exists(storeDb)) {
+                Files.writeString(storeDb, loadResource("templates/jdbc/flow/sources/StoreDb.java"), StandardCharsets.UTF_8)
+                println("   Created JDBC seeder: $storeDb")
+            }
+        } else if (industry == SyntheticIndustry.WIKIMEDIA) {
+            val flowYaml = flowDir.resolve("flow.yaml")
+            if (!Files.exists(flowYaml)) {
+                Files.writeString(flowYaml, loadResource("templates/wikimedia/flow/flow.yaml"), StandardCharsets.UTF_8)
+                println("   Created flow config: $flowYaml")
+            }
+            val streamJava = flowDir.resolve("sources/StreamWikimedia.java")
+            if (!Files.exists(streamJava)) {
+                Files.writeString(streamJava, loadResource("templates/wikimedia/flow/sources/StreamWikimedia.java"), StandardCharsets.UTF_8)
+                println("   Created SSE streamer: $streamJava")
+            }
+            val fetchSh = flowDir.resolve("sources/fetch_stream.sh")
+            if (!Files.exists(fetchSh)) {
+                Files.writeString(fetchSh, loadResource("templates/wikimedia/flow/sources/fetch_stream.sh"), StandardCharsets.UTF_8)
+                fetchSh.toFile().setExecutable(true)
+                println("   Created stream script: $fetchSh")
+            }
         } else {
             val flowYaml = flowDir.resolve("flow.yaml")
             if (!Files.exists(flowYaml)) {
@@ -148,6 +193,8 @@ object SyntheticDataGenerator {
         SyntheticIndustry.HELPDESK -> "helpdesk_explorer.yaml"
         SyntheticIndustry.WEBSITE -> "website_traffic.yaml"
         SyntheticIndustry.FINANCE -> "actuals_vs_budget.yaml"
+        SyntheticIndustry.JDBC -> "music_store.yaml"
+        SyntheticIndustry.WIKIMEDIA -> "live_edits.yaml"
     }
 
     private fun loadFlowTemplate(industry: SyntheticIndustry, csvFileName: String): String {
@@ -157,8 +204,10 @@ object SyntheticDataGenerator {
         return replaceCsvSource(swapReady, csvFileName)
     }
 
-    private fun loadDashboardTemplate(industry: SyntheticIndustry, language: SyntheticLanguage): String =
-        loadResource("templates/${industry.cliName}/dashboards/${language.cliName}/${dashboardFileName(industry)}")
+    private fun loadDashboardTemplate(industry: SyntheticIndustry, language: SyntheticLanguage): String {
+        val effectiveLang = if (industry.generatesCsv) language.cliName else "en"
+        return loadResource("templates/${industry.cliName}/dashboards/$effectiveLang/${dashboardFileName(industry)}")
+    }
 
     private fun replaceCsvSource(yaml: String, csvFileName: String): String =
         yaml.replace(Regex("""(file:\s*["']?)sources/[^"'\r\n]+(["']?)"""), "$1sources/$csvFileName$2")

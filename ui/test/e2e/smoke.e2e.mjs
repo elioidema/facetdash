@@ -136,12 +136,13 @@ test("demo_retail loads KPIs, ECharts canvases, facet filtering, pivot clicks, a
     await page.waitForFunction(() => document.querySelectorAll(".breadcrumbs .chip").length === 0, { timeout: 10000 });
   }
 
-  // Click a record row -> Record Inspector modal opens and closes cleanly
+  // Click a record row -> Record Inspector modal opens (with Copy JSON & Close) and closes cleanly
   await page.locator(".row-clickable").first().click();
   await page.waitForSelector(".modal-card .inspector-table", { timeout: 10000 });
   const inspRows = await page.locator(".modal-card .inspector-table tr").count();
   assert.ok(inspRows >= 3, "Expected Record Inspector table to list document fields");
-  await page.locator(".modal-card button").first().click();
+  assert.ok((await page.locator(".modal-card button", { hasText: /Copy JSON/i }).count()) === 1);
+  await page.locator(".modal-card button", { hasText: /Close/i }).click();
   await page.waitForFunction(() => !document.querySelector(".modal-card"), null, { timeout: 5000 });
 
   assertNoRuntimeErrors("demo_retail explorer flow");

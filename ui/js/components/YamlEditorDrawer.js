@@ -537,6 +537,13 @@ export function YamlEditorDrawer({
             },
           },
           ...completionKeymap,
+          {
+            key: "Escape",
+            run: () => {
+              closeApplyRef.current();
+              return true;
+            },
+          },
           ...defaultKeymap,
           ...historyKeymap,
           ...foldKeymap,
@@ -589,11 +596,11 @@ export function YamlEditorDrawer({
     };
   }, [target, dashboard, flowYamlText, solrQueryText]);
 
-  // Escape closes autocomplete first (handled by CM6), then closes & applies the drawer
+  // Escape closes autocomplete first (handled by CM6 completionKeymap), then closes & applies the drawer
   useEffect(() => {
     if (!target) return;
     const onKey = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         const view = viewRef.current;
         if (view && completionStatus(view.state) !== null) {
           return;

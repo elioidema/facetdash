@@ -214,7 +214,7 @@ test("switching to demo_helpdesk renders Dutch i18n UI and partial-word search h
   assertNoRuntimeErrors("demo_helpdesk i18n and partial-word search");
 });
 
-test("YAML Editor drawer opens on component edit, shows contextual autocomplete, and renders inline + section buttons", async () => {
+test("YAML Editor drawer uses CodeMirror 6 with autocomplete, live schema linting, inline + widgets, and read-only Solr JSON", async () => {
   pageErrors = [];
   httpFailures = [];
 
@@ -223,55 +223,51 @@ test("YAML Editor drawer opens on component edit, shows contextual autocomplete,
 
   // Open KPIs component editor via pencil button
   await page.locator(".kpi-edit-btn").first().click();
-  await page.waitForSelector(".drawer-panel .yaml-textarea", { timeout: 10000 });
+  await page.waitForSelector(".drawer-panel .cm-editor .cm-content", { timeout: 10000 });
 
-  // Place caret right after `format: ` inside the YAML textarea to trigger fixed-option autocomplete
-  const textarea = page.locator(".yaml-textarea");
-  const yamlText = await textarea.inputValue();
-  const fmtIdx = yamlText.indexOf("format:");
-  assert.ok(fmtIdx >= 0, "Expected 'format:' key inside KPI YAML");
-  const caretPos = fmtIdx + "format: ".length;
-  await textarea.focus();
-  await textarea.evaluate((el, pos) => {
-    el.setSelectionRange(pos, pos);
-    el.dispatchEvent(new Event("click", { bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
-  }, caretPos);
+  // Click the line containing `format:` in CodeMirror 6 -> triggers contextual autocomplete dropdown
+  const formatLine = page.locator(".drawer-panel .cm-line", { hasText: "format:" }).first();
+  await formatLine.click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Control+Space");
 
-  await page.waitForSelector(".yaml-ac-menu .yaml-ac-item", { timeout: 5000 });
-  const acOptions = await page.locator(".yaml-ac-menu .yaml-ac-opt").allTextContents();
+  await page.waitForSelector(".cm-tooltip-autocomplete ul li", { timeout: 5000 });
+  const acOptions = await page.locator(".cm-tooltip-autocomplete .cm-completionLabel").allTextContents();
   assert.ok(acOptions.includes("currency") && acOptions.includes("integer"), `Expected format options, got: ${acOptions}`);
 
-  // Close component drawer cleanly via Escape (first closes autocomplete, second closes drawer)
+  // Close autocomplete via Escape, type an invalid suffix to trigger live JSON Schema lint squiggle + summary
   await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(() => !document.querySelector(".drawer-panel"), { timeout: 5000 });
+  await page.keyboard.type("_bogus");
+  await page.waitForSelector(".drawer-panel .yaml-schema-summary", { timeout: 5000 });
+  const lintCount = await page.locator(".drawer-panel .cm-lintRange-error").count();
+  assert.ok(lintCount >= 1, "Expected live CodeMirror 6 red lint squiggle on invalid schema enum");
 
-  // Open full Dashboard YAML from top-right ⋮ menu and verify inline `+` section buttons (including scroll sync)
+  // Discard invalid edit cleanly
+  await page.locator(".drawer-footer button", { hasText: /Discard/i }).click();
+  await page.waitForFunction(() => !document.querySelector(".drawer-panel"), null, { timeout: 5000 });
+
+  // Open full Dashboard YAML from top-right ⋮ menu and verify inline `+` section widgets in CodeMirror 6
   await page.locator(".icon-menu-btn").click();
   await page.locator(".topbar-menu-item", { hasText: /Dashboard YAML/i }).click();
-  await page.waitForSelector(".drawer-panel .yaml-textarea", { timeout: 10000 });
-  const dashTa = page.locator(".drawer-panel .yaml-textarea");
-  let addBtns = await page.locator(".yaml-inline-add-btn").count();
+  await page.waitForSelector(".drawer-panel .cm-editor .cm-content", { timeout: 10000 });
+  const scroller = page.locator(".drawer-panel .cm-scroller");
+  let addBtns = await page.locator(".drawer-panel .yaml-inline-add-btn").count();
   for (let scroll = 200; addBtns === 0 && scroll <= 1400; scroll += 200) {
-    await dashTa.evaluate((el, y) => {
-      el.scrollTop = y;
-      el.dispatchEvent(new Event("scroll"));
-    }, scroll);
-    await page.waitForTimeout(50);
-    addBtns = await page.locator(".yaml-inline-add-btn").count();
+    await scroller.evaluate((el, y) => { el.scrollTop = y; }, scroll);
+    await page.waitForTimeout(80);
+    addBtns = await page.locator(".drawer-panel .yaml-inline-add-btn").count();
   }
-  assert.ok(addBtns >= 1, `Expected inline '+' add buttons for dashboard sections, found ${addBtns}`);
+  assert.ok(addBtns >= 1, `Expected inline '+' add widgets for dashboard sections, found ${addBtns}`);
 
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".drawer-panel"), null, { timeout: 5000 });
 
-  // Open Solr Query JSON from top-right ⋮ menu -> opens inside the shared drawer in read-only mode with Copy JSON button
+  // Open Solr Query JSON from top-right ⋮ menu -> opens inside the shared drawer in read-only CodeMirror 6 mode
   await page.locator(".icon-menu-btn").click();
   await page.locator(".topbar-menu-item", { hasText: /Solr Query JSON/i }).click();
-  await page.waitForSelector(".drawer-panel .yaml-textarea[readonly]", { timeout: 10000 });
-  const solrJsonText = await page.locator(".drawer-panel .yaml-textarea").inputValue();
-  assert.ok(solrJsonText.includes('"query"'), "Expected formatted Solr JSON inside read-only drawer");
+  await page.waitForSelector(".drawer-panel .yaml-editor-readonly .cm-content", { timeout: 10000 });
+  const solrJsonText = await page.locator(".drawer-panel .cm-content").textContent();
+  assert.ok((solrJsonText || "").includes('"query"'), "Expected formatted Solr JSON inside read-only drawer");
   assert.equal(await page.locator(".diag-pre").count(), 0, "Inline diag-pre card should no longer be rendered");
   assert.ok((await page.locator(".drawer-footer button", { hasText: /Copy JSON/i }).count()) === 1);
   await page.keyboard.press("Escape");

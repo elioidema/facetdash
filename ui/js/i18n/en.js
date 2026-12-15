@@ -124,6 +124,7 @@ export default {
   "drawer.inlineAdd.presets": "Add preset at end of presets",
   "drawer.inlineAdd.columns": "Add column at end of columns",
   "drawer.autocompleteHint": "Enter / Tab to select · Esc to close",
+  "drawer.schemaErrors": "{n} schema issue(s) — hover red underline for details",
   "drawer.discardTooltip": "Close without applying edits",
   "drawer.resetTooltip": "Revert all unsaved dashboard edits",
   "drawer.removeTooltip": "Remove component",

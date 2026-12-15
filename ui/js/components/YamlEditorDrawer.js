@@ -1,4 +1,38 @@
-import { html, useState, useEffect, useRef, useCallback, useMemo } from "../../vendor/htm-preact.mjs";
+import { html, useState, useEffect, useRef, useCallback } from "../../vendor/htm-preact.mjs";
+import {
+  EditorState,
+  RangeSetBuilder,
+  EditorView,
+  keymap,
+  lineNumbers,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  drawSelection,
+  Decoration,
+  WidgetType,
+  ViewPlugin,
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  syntaxHighlighting,
+  HighlightStyle,
+  indentOnInput,
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  indentUnit,
+  yaml,
+  json,
+  linter,
+  lintGutter,
+  forceLinting,
+  autocompletion,
+  completionKeymap,
+  startCompletion,
+  completionStatus,
+  tags,
+} from "../../vendor/cm6-yaml.mjs";
 import { parseYamlText, dumpYaml } from "../discovery.js";
 import {
   getYamlAutocompleteContext,
@@ -6,7 +40,8 @@ import {
   findAddableSections,
   insertSectionItem,
 } from "../yaml-assist.js";
-import { TrashIcon, PlusIcon } from "./Icons.js";
+import { loadYamlSchemas, validateYamlDocument } from "../yaml-validator.js";
+import { TrashIcon } from "./Icons.js";
 
 export function buildFlowRunCommand(project, fileName = "flow.yaml", isWindows = false) {
   const bin = isWindows ? ".\\engine\\bin\\flow.cmd" : "./engine/bin/flow.sh";
@@ -36,12 +71,201 @@ function extractComponent(dash, section, index) {
   return dash;
 }
 
+const darkYamlHighlight = HighlightStyle.define([
+  { tag: [tags.propertyName, tags.attributeName], color: "#7dd3fc" },
+  { tag: [tags.string, tags.special(tags.string)], color: "#86efac" },
+  { tag: [tags.number, tags.integer, tags.float], color: "#fcd34d" },
+  { tag: [tags.bool, tags.null, tags.atom], color: "#f9a8d4" },
+  { tag: [tags.comment], color: "#64748b", fontStyle: "italic" },
+  { tag: [tags.punctuation, tags.separator, tags.bracket], color: "#94a3b8" },
+  { tag: [tags.keyword, tags.operator], color: "#c4b5fd" },
+]);
+
+const darkDrawerTheme = EditorView.theme({
+  "&": {
+    height: "100%",
+    width: "100%",
+    backgroundColor: "#0f172a",
+    color: "#e2e8f0",
+    fontSize: "12.5px",
+    fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
+    borderRadius: "8px",
+    border: "1px solid #334155",
+    overflow: "hidden",
+  },
+  "&.cm-focused": {
+    outline: "2px solid #38bdf8",
+    outlineOffset: "-1px",
+  },
+  ".cm-scroller": {
+    overflow: "auto",
+    lineHeight: "20px",
+    fontFamily: "inherit",
+  },
+  ".cm-content": {
+    padding: "10px 4px",
+    caretColor: "#38bdf8",
+  },
+  ".cm-gutters": {
+    backgroundColor: "#0b1220",
+    color: "#64748b",
+    borderRight: "1px solid #1e293b",
+    paddingRight: "2px",
+  },
+  ".cm-activeLine": {
+    backgroundColor: "rgba(56, 189, 248, 0.08)",
+  },
+  ".cm-activeLineGutter": {
+    backgroundColor: "rgba(56, 189, 248, 0.14)",
+    color: "#cbd5e1",
+  },
+  ".cm-selectionBackground, ::selection": {
+    backgroundColor: "rgba(37, 99, 235, 0.42) !important",
+  },
+  ".cm-cursor": {
+    borderLeftColor: "#38bdf8",
+  },
+  ".cm-foldPlaceholder": {
+    backgroundColor: "#1e293b",
+    border: "1px solid #334155",
+    color: "#94a3b8",
+    padding: "0 4px",
+    borderRadius: "4px",
+  },
+  ".cm-tooltip": {
+    backgroundColor: "#1e293b",
+    border: "1px solid #475569",
+    borderRadius: "7px",
+    color: "#e2e8f0",
+    boxShadow: "0 12px 28px rgba(2, 6, 23, 0.55)",
+  },
+  ".cm-tooltip-autocomplete > ul": {
+    fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
+    fontSize: "12px",
+    maxHeight: "230px",
+  },
+  ".cm-tooltip-autocomplete > ul > li": {
+    padding: "4px 9px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+  },
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "#2563eb",
+    color: "#ffffff",
+  },
+  ".cm-completionDetail": {
+    fontSize: "10px",
+    fontWeight: "700",
+    textTransform: "uppercase",
+    opacity: "0.78",
+    marginLeft: "8px",
+  },
+  ".cm-diagnostic-error": {
+    borderLeft: "3px solid #ef4444",
+    padding: "4px 8px",
+    fontSize: "12px",
+  },
+  ".cm-diagnostic-warning": {
+    borderLeft: "3px solid #f59e0b",
+    padding: "4px 8px",
+    fontSize: "12px",
+  },
+}, { dark: true });
+
+class InlineAddWidget extends WidgetType {
+  constructor(sec, label, onAdd) {
+    super();
+    this.sec = sec;
+    this.label = label;
+    this.onAdd = onAdd;
+  }
+
+  eq(other) {
+    return (
+      other.sec.section === this.sec.section &&
+      other.sec.endLine === this.sec.endLine &&
+      other.label === this.label
+    );
+  }
+
+  toDOM(view) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "yaml-inline-add-btn";
+    btn.title = this.label;
+    btn.setAttribute("aria-label", this.label);
+    btn.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" /></svg>';
+    btn.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onAdd(view, this.sec);
+    });
+    return btn;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+function buildInlineAddPlugin(targetRef, trRef, onAdd) {
+  return ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.decorations = this.compute(view);
+      }
+      update(update) {
+        if (update.docChanged || update.viewportChanged) {
+          this.decorations = this.compute(update.view);
+        }
+      }
+      compute(view) {
+        const target = targetRef.current;
+        if (!target || target.mode === "solr_query" || target.mode === "flow") {
+          return Decoration.none;
+        }
+        const docText = view.state.doc.toString();
+        const sections = findAddableSections(docText, target);
+        if (sections.length === 0) return Decoration.none;
+
+        const builder = new RangeSetBuilder();
+        const tr = trRef.current;
+        const sorted = [...sections].sort((a, b) => a.endLine - b.endLine);
+        for (const sec of sorted) {
+          const lineNo = sec.endLine + 1;
+          if (lineNo < 1 || lineNo > view.state.doc.lines) continue;
+          const line = view.state.doc.line(lineNo);
+          const label = tr(`drawer.inlineAdd.${sec.section}`);
+          builder.add(
+            line.to,
+            line.to,
+            Decoration.widget({
+              widget: new InlineAddWidget(sec, label, onAdd),
+              side: 1,
+            })
+          );
+        }
+        return builder.finish();
+      }
+    },
+    { decorations: (v) => v.decorations }
+  );
+}
+
 /**
- * Focused YAML Editor Drawer:
- *   - Opens strictly to the clicked target (component, full dashboard, or flow.yaml)
+ * Focused YAML / JSON Editor Drawer powered by offline CodeMirror 6 + Draft-07 JSON Schema linting:
+ *   - Opens strictly to the clicked target (component, full dashboard, flow.yaml, or read-only Solr Query JSON)
+ *   - Syntax highlighting, line numbers, code folding, undo/redo, live red/amber schema squiggles
+ *   - Context-aware autocomplete for fixed YAML enum options and indexed Solr fields
+ *   - Inline `+` widgets directly at the end of addable YAML list sections
  *   - Auto-applies valid edits live on close (Close button, backdrop click, Escape, or Ctrl/Cmd+Enter)
- *   - Shows fixed-option autocomplete dropdowns when editing enumerated YAML fields
- *   - Renders inline `+` icons at the end of list sections directly inside the code editor
  */
 export function YamlEditorDrawer({
   target,          // { mode: "component" | "dashboard" | "flow" | "solr_query", title, section?, index? }
@@ -63,109 +287,24 @@ export function YamlEditorDrawer({
 }) {
   const [text, setText] = useState("");
   const [parseError, setParseError] = useState(null);
+  const [schemaDiagnostics, setSchemaDiagnostics] = useState([]);
   const [statusMsg, setStatusMsg] = useState("");
-  const [ac, setAc] = useState(null);
-  const [acIndex, setAcIndex] = useState(0);
-  const [caretLine, setCaretLine] = useState(-1);
-  const [scrollPos, setScrollPos] = useState({ top: 0, left: 0 });
-  const [editorMetrics, setEditorMetrics] = useState({
-    lineHeight: 20,
-    charWidth: 7.5,
-    paddingTop: 12,
-    paddingLeft: 12,
-    clientWidth: 560,
-    clientHeight: 400,
-  });
 
-  const textareaRef = useRef(null);
-  const measureRef = useRef(null);
-  const acListRef = useRef(null);
-  const acRef = useRef(null);
-  const dismissedSigRef = useRef(null);
+  const cmHostRef = useRef(null);
+  const viewRef = useRef(null);
   const initialTextRef = useRef("");
+  const textRef = useRef("");
   const fileHandles = useRef({});
+  const schemasRef = useRef({ dashboard: null, flow: null });
+  const targetRef = useRef(target);
+  const schemaFieldsRef = useRef(schemaFields || []);
   const tr = t || ((k) => k);
+  const trRef = useRef(tr);
 
-  acRef.current = ac;
-
-  useEffect(() => {
-    setParseError(null);
-    setStatusMsg("");
-    setAc(null);
-    setAcIndex(0);
-    setCaretLine(-1);
-    setScrollPos({ top: 0, left: 0 });
-    dismissedSigRef.current = null;
-    if (!target) return;
-
-    let initial = "";
-    if (target.mode === "solr_query") {
-      initial = solrQueryText ?? "";
-    } else if (target.mode === "flow") {
-      initial = flowYamlText ?? "";
-    } else if (target.mode === "dashboard") {
-      initial = dashboard ? dumpYaml(dashboard) : "";
-    } else if (target.mode === "component" && dashboard) {
-      const snippet = extractComponent(dashboard, target.section, target.index);
-      initial = snippet !== undefined ? dumpYaml(snippet) : "";
-    }
-    initialTextRef.current = initial;
-    setText(initial);
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.scrollTop = 0;
-        textareaRef.current.scrollLeft = 0;
-      }
-    });
-  }, [target, dashboard, flowYamlText, solrQueryText]);
-
-  const syncEditorMetrics = useCallback(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const cs = window.getComputedStyle(el);
-    const lineHeight = parseFloat(cs.lineHeight) || 20;
-    const paddingTop = parseFloat(cs.paddingTop) || 12;
-    const paddingLeft = parseFloat(cs.paddingLeft) || 12;
-    let charWidth = 7.5;
-    if (measureRef.current) {
-      const w = measureRef.current.getBoundingClientRect().width;
-      if (w > 0) charWidth = w / 10;
-    }
-    setEditorMetrics({
-      lineHeight,
-      charWidth,
-      paddingTop,
-      paddingLeft,
-      clientWidth: el.clientWidth || 560,
-      clientHeight: el.clientHeight || 400,
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!target) return;
-    const rafId = requestAnimationFrame(syncEditorMetrics);
-    const el = textareaRef.current;
-    let ro = null;
-    if (el && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(syncEditorMetrics);
-      ro.observe(el);
-    }
-    window.addEventListener("resize", syncEditorMetrics);
-    return () => {
-      cancelAnimationFrame(rafId);
-      if (ro) ro.disconnect();
-      window.removeEventListener("resize", syncEditorMetrics);
-    };
-  }, [target, syncEditorMetrics]);
-
-  // Keep active autocomplete option scrolled into view
-  useEffect(() => {
-    if (!ac || !acListRef.current) return;
-    const activeEl = acListRef.current.querySelector(".yaml-ac-item.active");
-    if (activeEl && typeof activeEl.scrollIntoView === "function") {
-      activeEl.scrollIntoView({ block: "nearest" });
-    }
-  }, [ac, acIndex]);
+  targetRef.current = target;
+  schemaFieldsRef.current = schemaFields || [];
+  trRef.current = tr;
+  textRef.current = text;
 
   const buildFullDashboardFromEditor = useCallback((rawText) => {
     const parsed = parseYamlText(rawText);
@@ -207,7 +346,8 @@ export function YamlEditorDrawer({
       onClose();
       return;
     }
-    const isModified = text !== initialTextRef.current;
+    const currentText = viewRef.current ? viewRef.current.state.doc.toString() : textRef.current;
+    const isModified = currentText !== initialTextRef.current;
 
     if (!isModified) {
       onClose();
@@ -216,188 +356,257 @@ export function YamlEditorDrawer({
 
     try {
       if (target.mode === "flow") {
-        const parsed = parseYamlText(text);
+        const parsed = parseYamlText(currentText);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           throw new Error(tr("drawer.errFlowObject"));
         }
-        onUpdateFlowYaml(text);
+        onUpdateFlowYaml(currentText);
         setParseError(null);
         onClose();
         return;
       }
-      const nextDash = buildFullDashboardFromEditor(text);
+      const nextDash = buildFullDashboardFromEditor(currentText);
       setParseError(null);
       onApplyDashboard(nextDash);
       onClose();
     } catch (e) {
       setParseError(e.message);
     }
-  }, [target, text, buildFullDashboardFromEditor, onApplyDashboard, onUpdateFlowYaml, onClose, tr]);
+  }, [target, buildFullDashboardFromEditor, onApplyDashboard, onUpdateFlowYaml, onClose, tr]);
 
+  const closeApplyRef = useRef(handleCloseWithApply);
+  closeApplyRef.current = handleCloseWithApply;
+
+  // Load shared Draft-07 JSON Schemas once
+  useEffect(() => {
+    let active = true;
+    loadYamlSchemas().then((loaded) => {
+      if (!active) return;
+      schemasRef.current = loaded;
+      if (viewRef.current) {
+        forceLinting(viewRef.current);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  // Mount & configure CodeMirror 6 whenever target opens or switches
+  useEffect(() => {
+    setParseError(null);
+    setSchemaDiagnostics([]);
+    setStatusMsg("");
+    if (!target) {
+      if (viewRef.current) {
+        viewRef.current.destroy();
+        viewRef.current = null;
+      }
+      return;
+    }
+
+    let initial = "";
+    if (target.mode === "solr_query") {
+      initial = solrQueryText ?? "";
+    } else if (target.mode === "flow") {
+      initial = flowYamlText ?? "";
+    } else if (target.mode === "dashboard") {
+      initial = dashboard ? dumpYaml(dashboard) : "";
+    } else if (target.mode === "component" && dashboard) {
+      const snippet = extractComponent(dashboard, target.section, target.index);
+      initial = snippet !== undefined ? dumpYaml(snippet) : "";
+    }
+
+    initialTextRef.current = initial;
+    textRef.current = initial;
+    setText(initial);
+
+    const host = cmHostRef.current;
+    if (!host) return;
+
+    if (viewRef.current) {
+      viewRef.current.destroy();
+      viewRef.current = null;
+    }
+
+    const isReadOnlyMode = target.mode === "solr_query";
+
+    const yamlCompletionSource = (context) => {
+      const docText = context.state.doc.toString();
+      const ctx = getYamlAutocompleteContext(docText, context.pos, targetRef.current, schemaFieldsRef.current);
+      if (!ctx || !ctx.options || ctx.options.length === 0) return null;
+
+      return {
+        from: ctx.replaceFrom,
+        to: ctx.replaceTo,
+        filter: false,
+        options: ctx.options.map((opt) => {
+          const meta = ctx.optionMeta?.[opt] || null;
+          return {
+            label: opt,
+            detail: meta?.group || (ctx.exactMatch === opt ? "✓" : ""),
+            info: meta?.type ? `${opt} (${meta.type})` : undefined,
+            apply: (view, _completion, _from, _to) => {
+              const curDoc = view.state.doc.toString();
+              const freshCtx =
+                getYamlAutocompleteContext(curDoc, view.state.selection.main.head, targetRef.current, schemaFieldsRef.current) || ctx;
+              const { nextText, nextCursorPos } = applyYamlAutocomplete(curDoc, freshCtx, opt);
+              view.dispatch({
+                changes: { from: 0, to: curDoc.length, insert: nextText },
+                selection: { anchor: nextCursorPos },
+              });
+            },
+          };
+        }),
+      };
+    };
+
+    const schemaLinter = linter(
+      (view) => {
+        const curTarget = targetRef.current;
+        if (!curTarget || curTarget.mode === "solr_query") return [];
+        const docText = view.state.doc.toString();
+        const diags = validateYamlDocument(docText, curTarget, schemasRef.current);
+        setSchemaDiagnostics(diags);
+        const docLen = view.state.doc.length;
+        return diags.map((d) => {
+          const from = Math.max(0, Math.min(docLen, d.from));
+          const to = Math.max(from, Math.min(docLen, Math.max(d.to, Math.min(docLen, from + 1))));
+          return {
+            from,
+            to,
+            severity: d.severity || "error",
+            message: d.path && d.path !== "/" ? `${d.path}: ${d.message}` : d.message,
+          };
+        });
+      },
+      { delay: 220 }
+    );
+
+    const handleInlineAdd = (view, sec) => {
+      const curDoc = view.state.doc.toString();
+      const { nextText, selectionStart, selectionEnd } = insertSectionItem(
+        curDoc,
+        sec,
+        schemaFieldsRef.current
+      );
+      view.dispatch({
+        changes: { from: 0, to: curDoc.length, insert: nextText },
+        selection: { anchor: selectionStart, head: selectionEnd },
+        scrollIntoView: true,
+      });
+      view.focus();
+    };
+
+    const extensions = [
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      highlightActiveLine(),
+      drawSelection(),
+      bracketMatching(),
+      foldGutter(),
+      indentUnit.of("  "),
+      darkDrawerTheme,
+      syntaxHighlighting(darkYamlHighlight),
+      isReadOnlyMode ? json() : yaml(),
+    ];
+
+    if (isReadOnlyMode) {
+      extensions.push(
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+        keymap.of([...foldKeymap])
+      );
+    } else {
+      extensions.push(
+        history(),
+        indentOnInput(),
+        lintGutter(),
+        schemaLinter,
+        autocompletion({
+          override: [yamlCompletionSource],
+          activateOnTyping: true,
+          icons: false,
+          maxRenderedOptions: 40,
+        }),
+        buildInlineAddPlugin(targetRef, trRef, handleInlineAdd),
+        keymap.of([
+          {
+            key: "Mod-Enter",
+            run: () => {
+              closeApplyRef.current();
+              return true;
+            },
+          },
+          ...completionKeymap,
+          ...defaultKeymap,
+          ...historyKeymap,
+          ...foldKeymap,
+          indentWithTab,
+        ]),
+        EditorView.domEventHandlers({
+          mouseup: (_event, view) => {
+            requestAnimationFrame(() => {
+              if (!viewRef.current) return;
+              const docText = view.state.doc.toString();
+              const pos = view.state.selection.main.head;
+              const ctx = getYamlAutocompleteContext(docText, pos, targetRef.current, schemaFieldsRef.current);
+              if (ctx && ctx.options.length > 0) {
+                startCompletion(view);
+              }
+            });
+            return false;
+          },
+        }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged) {
+            const next = update.state.doc.toString();
+            textRef.current = next;
+            setText(next);
+            setStatusMsg("");
+            try {
+              parseYamlText(next);
+              setParseError(null);
+            } catch (e) {
+              setParseError(e.message);
+            }
+          }
+        })
+      );
+    }
+
+    const view = new EditorView({
+      state: EditorState.create({ doc: initial, extensions }),
+      parent: host,
+    });
+    viewRef.current = view;
+
+    if (!isReadOnlyMode) {
+      forceLinting(view);
+    }
+
+    return () => {
+      view.destroy();
+      if (viewRef.current === view) viewRef.current = null;
+    };
+  }, [target, dashboard, flowYamlText, solrQueryText]);
+
+  // Escape closes autocomplete first (handled by CM6), then closes & applies the drawer
   useEffect(() => {
     if (!target) return;
     const onKey = (e) => {
       if (e.key === "Escape") {
-        e.preventDefault();
-        if (acRef.current) {
-          dismissedSigRef.current = `${acRef.current.lineIdx}:${acRef.current.key}:${acRef.current.anchorPos}`;
-          setAc(null);
+        const view = viewRef.current;
+        if (view && completionStatus(view.state) !== null) {
           return;
         }
-        handleCloseWithApply();
+        e.preventDefault();
+        closeApplyRef.current();
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [target, handleCloseWithApply]);
-
-  const addableSections = useMemo(
-    () => (target?.mode === "solr_query" ? [] : findAddableSections(text, target)),
-    [text, target]
-  );
+  }, [target]);
 
   if (!target) return null;
-
-  const updateAutocomplete = (docText, cursorPos, { force = false } = {}) => {
-    if (typeof cursorPos !== "number") {
-      setAc(null);
-      return;
-    }
-    const lineIdx = docText.slice(0, cursorPos).split("\n").length - 1;
-    setCaretLine(lineIdx);
-
-    const ctx = getYamlAutocompleteContext(docText, cursorPos, target, schemaFields || []);
-    if (!ctx) {
-      dismissedSigRef.current = null;
-      setAc(null);
-      return;
-    }
-    const sig = `${ctx.lineIdx}:${ctx.key}:${ctx.anchorPos}`;
-    if (!force && dismissedSigRef.current === sig) {
-      setAc(null);
-      return;
-    }
-    if (force || dismissedSigRef.current !== sig) {
-      dismissedSigRef.current = null;
-    }
-    setAc(ctx);
-    const exactIdx = ctx.exactMatch ? ctx.options.indexOf(ctx.exactMatch) : -1;
-    setAcIndex(exactIdx >= 0 ? exactIdx : 0);
-  };
-
-  const handleTextChange = (next, cursorPos = null, opts = {}) => {
-    setText(next);
-    setStatusMsg("");
-    try {
-      parseYamlText(next);
-      setParseError(null);
-    } catch (e) {
-      setParseError(e.message);
-    }
-    if (opts.suppressAutocomplete) {
-      setAc(null);
-    } else if (typeof cursorPos === "number") {
-      updateAutocomplete(next, cursorPos, { force: true });
-    }
-  };
-
-  const applyOption = (option) => {
-    if (!ac) return;
-    const el = textareaRef.current;
-    const { nextText, nextCursorPos } = applyYamlAutocomplete(text, ac, option);
-    dismissedSigRef.current = `${ac.lineIdx}:${ac.key}:${ac.anchorPos}`;
-    handleTextChange(nextText, nextCursorPos, { suppressAutocomplete: true });
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      el.selectionStart = el.selectionEnd = nextCursorPos;
-    });
-  };
-
-  const insertAtCursor = (snippet) => {
-    const el = textareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart ?? text.length;
-    const end = el.selectionEnd ?? text.length;
-    const next = text.slice(0, start) + snippet + text.slice(end);
-    const nextPos = start + snippet.length;
-    handleTextChange(next, nextPos);
-    requestAnimationFrame(() => {
-      el.focus();
-      el.selectionStart = el.selectionEnd = nextPos;
-    });
-  };
-
-  const handleInlineAdd = (sec) => {
-    const el = textareaRef.current;
-    const { nextText, selectionStart, selectionEnd, insertedStartLine } = insertSectionItem(
-      text,
-      sec,
-      schemaFields || []
-    );
-    dismissedSigRef.current = null;
-    handleTextChange(nextText, selectionStart, { suppressAutocomplete: true });
-    requestAnimationFrame(() => {
-      if (!el) return;
-      el.focus();
-      el.selectionStart = selectionStart;
-      el.selectionEnd = selectionEnd;
-      const targetY = Math.max(0, editorMetrics.paddingTop + (insertedStartLine - 2) * editorMetrics.lineHeight);
-      if (targetY < el.scrollTop || targetY > el.scrollTop + el.clientHeight - editorMetrics.lineHeight * 4) {
-        el.scrollTop = targetY;
-        setScrollPos({ top: el.scrollTop, left: el.scrollLeft });
-      }
-      setCaretLine(insertedStartLine);
-    });
-  };
-
-  const handleKeyDown = (e) => {
-    if (ac && ac.options.length > 0) {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setAcIndex((idx) => (idx + 1) % ac.options.length);
-        return;
-      }
-      if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setAcIndex((idx) => (idx - 1 + ac.options.length) % ac.options.length);
-        return;
-      }
-      if (e.key === "Enter" || e.key === "Tab") {
-        e.preventDefault();
-        applyOption(ac.options[acIndex] ?? ac.options[0]);
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        dismissedSigRef.current = `${ac.lineIdx}:${ac.key}:${ac.anchorPos}`;
-        setAc(null);
-        return;
-      }
-    }
-
-    if (e.key === "Tab") {
-      e.preventDefault();
-      insertAtCursor("  ");
-    } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-      e.preventDefault();
-      handleCloseWithApply();
-    }
-  };
-
-  const handleKeyUp = (e) => {
-    setScrollPos({ top: e.target.scrollTop, left: e.target.scrollLeft });
-    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) {
-      if (ac && (e.key === "ArrowUp" || e.key === "ArrowDown")) return;
-      updateAutocomplete(e.target.value, e.target.selectionStart);
-    }
-  };
-
-  const handleCursorClick = (e) => {
-    setScrollPos({ top: e.target.scrollTop, left: e.target.scrollLeft });
-    updateAutocomplete(e.target.value, e.target.selectionStart, { force: true });
-  };
 
   const handleRemoveComponent = () => {
     if (target.mode !== "component") return;
@@ -411,12 +620,13 @@ export function YamlEditorDrawer({
   };
 
   const getSavePayload = () => {
+    const currentText = viewRef.current ? viewRef.current.state.doc.toString() : text;
     if (target.mode === "flow") {
-      parseYamlText(text);
+      parseYamlText(currentText);
       const flowName = target.fileName || "flow.yaml";
-      return { filename: flowName, content: text, handleKey: `${project}::${flowName}` };
+      return { filename: flowName, content: currentText, handleKey: `${project}::${flowName}` };
     }
-    const nextDash = buildFullDashboardFromEditor(text);
+    const nextDash = buildFullDashboardFromEditor(currentText);
     const outName = dashFile && dashFile.toLowerCase().endsWith(".json")
       ? dashFile.replace(/\.json$/i, ".yaml")
       : (dashFile || "dashboard.yaml");
@@ -485,7 +695,8 @@ export function YamlEditorDrawer({
   };
 
   const copySolrJson = () => {
-    navigator.clipboard?.writeText(text);
+    const currentText = viewRef.current ? viewRef.current.state.doc.toString() : text;
+    navigator.clipboard?.writeText(currentText);
     setStatusMsg(tr("solrQuery.copied"));
   };
 
@@ -497,24 +708,7 @@ export function YamlEditorDrawer({
   const canReset = target.mode === "dashboard" && isDirty;
   const canDirectSave = typeof window.showSaveFilePicker === "function";
   const showFooter = isReadOnly || isFileMode || canDelete || canDiscard || canReset;
-
-  // Compute floating position for the autocomplete dropdown
-  let acStyle = null;
-  if (ac) {
-    const lineStart = text.lastIndexOf("\n", Math.max(0, ac.anchorPos - 1)) + 1;
-    const anchorCol = Math.max(0, ac.anchorPos - lineStart);
-    const estHeight = Math.min(220, 30 + ac.options.length * 28);
-    const belowTop = editorMetrics.paddingTop + (ac.lineIdx + 1) * editorMetrics.lineHeight - scrollPos.top + 3;
-    const aboveTop = editorMetrics.paddingTop + ac.lineIdx * editorMetrics.lineHeight - scrollPos.top - estHeight - 3;
-    const top =
-      belowTop + estHeight > editorMetrics.clientHeight && aboveTop > 4
-        ? aboveTop
-        : Math.max(4, Math.min(belowTop, editorMetrics.clientHeight - 60));
-    const rawLeft = editorMetrics.paddingLeft + anchorCol * editorMetrics.charWidth - scrollPos.left;
-    const menuWidth = ac.kind === "field" ? 280 : 210;
-    const left = Math.max(8, Math.min(rawLeft, Math.max(8, editorMetrics.clientWidth - menuWidth)));
-    acStyle = `top:${Math.round(top)}px;left:${Math.round(left)}px;`;
-  }
+  const schemaErrors = schemaDiagnostics.filter((d) => d.severity === "error");
 
   return html`
     <div class="drawer-backdrop" onClick=${handleCloseWithApply}>
@@ -548,111 +742,19 @@ export function YamlEditorDrawer({
             <div class="error-banner" style="margin-bottom:8px;">${flowError}</div>
           `}
 
-          <div class="yaml-editor-wrap">
-            <span ref=${measureRef} class="yaml-measure-char" aria-hidden="true">0000000000</span>
-            <textarea
-              ref=${textareaRef}
-              class="yaml-textarea ${isReadOnly ? "yaml-textarea-readonly" : ""}"
-              wrap="off"
-              spellCheck="false"
-              readOnly=${isReadOnly}
-              value=${text}
-              onInput=${isReadOnly ? undefined : (e) => handleTextChange(e.target.value, e.target.selectionStart)}
-              onKeyDown=${isReadOnly ? undefined : handleKeyDown}
-              onKeyUp=${isReadOnly ? undefined : handleKeyUp}
-              onClick=${isReadOnly ? undefined : handleCursorClick}
-              onScroll=${(e) => setScrollPos({ top: e.target.scrollTop, left: e.target.scrollLeft })}
-              onBlur=${() => {
-                setAc(null);
-                setCaretLine(-1);
-              }}
-            ></textarea>
-
-            <!-- Inline '+' buttons at the end of list sections -->
-            ${addableSections.length > 0 && html`
-              <div class="yaml-section-overlay" aria-hidden="false">
-                ${addableSections.map((sec) => {
-                  const top =
-                    editorMetrics.paddingTop +
-                    sec.endLine * editorMetrics.lineHeight -
-                    scrollPos.top +
-                    (editorMetrics.lineHeight - 18) / 2;
-                  if (top < -20 || top > editorMetrics.clientHeight + 4) return null;
-
-                  const rawLeft =
-                    editorMetrics.paddingLeft +
-                    sec.lineText.length * editorMetrics.charWidth -
-                    scrollPos.left +
-                    10;
-                  const maxLeft = Math.max(editorMetrics.paddingLeft, editorMetrics.clientWidth - 30);
-                  if (caretLine === sec.endLine && rawLeft > maxLeft - 14) return null;
-                  const left = Math.max(editorMetrics.paddingLeft, Math.min(rawLeft, maxLeft));
-                  const label = tr(`drawer.inlineAdd.${sec.section}`);
-
-                  return html`
-                    <button
-                      key=${`${sec.section}-${sec.headerLine}`}
-                      type="button"
-                      class="yaml-inline-add-btn"
-                      style=${`top:${Math.round(top)}px;left:${Math.round(left)}px;`}
-                      onMouseDown=${(e) => e.preventDefault()}
-                      onClick=${() => handleInlineAdd(sec)}
-                      title=${label}
-                      aria-label=${label}
-                    >
-                      <${PlusIcon} size=${11} />
-                    </button>
-                  `;
-                })}
-              </div>
-            `}
-
-            <!-- Fixed-Option & Indexed-Field YAML Autocomplete Dropdown -->
-            ${ac && acStyle && html`
-              <div
-                class="yaml-ac-menu ${ac.kind === "field" ? "yaml-ac-menu-wide" : ""}"
-                style=${acStyle}
-                role="listbox"
-                aria-label=${ac.key}
-                onMouseDown=${(e) => e.preventDefault()}
-              >
-                <div class="yaml-ac-header">
-                  <span class="yaml-ac-key">${ac.key}</span>
-                  <span class="yaml-ac-hint">${tr("drawer.autocompleteHint")}</span>
-                </div>
-                <div class="yaml-ac-list" ref=${acListRef}>
-                  ${ac.options.map((opt, idx) => {
-                    const isActive = idx === acIndex;
-                    const isCurrent = ac.exactMatch === opt;
-                    const meta = ac.optionMeta?.[opt] || null;
-                    return html`
-                      <button
-                        key=${opt}
-                        type="button"
-                        role="option"
-                        aria-selected=${isActive}
-                        class="yaml-ac-item ${isActive ? "active" : ""} ${isCurrent ? "current" : ""}"
-                        title=${meta ? `${opt} (${meta.type})` : opt}
-                        onMouseEnter=${() => setAcIndex(idx)}
-                        onMouseDown=${(e) => {
-                          e.preventDefault();
-                          applyOption(opt);
-                        }}
-                      >
-                        <span class="yaml-ac-opt">${opt}</span>
-                        <span class="yaml-ac-right">
-                          ${meta && html`<span class="yaml-ac-group yaml-ac-group-${meta.group}">${meta.group}</span>`}
-                          ${isCurrent && html`<span class="yaml-ac-check" aria-hidden="true">✓</span>`}
-                        </span>
-                      </button>
-                    `;
-                  })}
-                </div>
-              </div>
-            `}
+          <div class="yaml-editor-wrap ${isReadOnly ? "yaml-editor-readonly" : ""}">
+            <div class="cm-host" ref=${cmHostRef}></div>
           </div>
 
           ${parseError && html`<div class="yaml-error">${parseError}</div>`}
+          ${!parseError && schemaErrors.length > 0 && html`
+            <div class="yaml-schema-summary" role="status">
+              <strong>${tr("drawer.schemaErrors", { n: schemaErrors.length })}</strong>
+              <span>
+                L${schemaErrors[0].line + 1}: ${schemaErrors[0].path && schemaErrors[0].path !== "/" ? `${schemaErrors[0].path} — ` : ""}${schemaErrors[0].message}
+              </span>
+            </div>
+          `}
           ${statusMsg && !parseError && html`<div class="yaml-status">${statusMsg}</div>`}
         </div>
 

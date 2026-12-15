@@ -124,6 +124,7 @@ export default {
   "drawer.inlineAdd.presets": "Voorinstelling toevoegen aan einde van presets",
   "drawer.inlineAdd.columns": "Kolom toevoegen aan einde van columns",
   "drawer.autocompleteHint": "Enter / Tab om te kiezen · Esc om te sluiten",
+  "drawer.schemaErrors": "{n} schema-melding(en) — zweef over rode lijn voor details",
   "drawer.discardTooltip": "Sluiten zonder wijzigingen toe te passen",
   "drawer.resetTooltip": "Alle niet-opgeslagen dashboardwijzigingen terugzetten",
   "drawer.removeTooltip": "Onderdeel verwijderen",

@@ -122,13 +122,21 @@ object ProjectValidator {
             if (sourceKeysPresent != 1) {
                 errors.add("$fileLabel: must specify exactly one source block: 'csv:', 'jsonl:', 'jdbc:', or 'command:'.")
             }
-            val schemaMessages = flowSchema.validate(rawNode)
-            for (msg in filterSchemaMessages(schemaMessages, suppressRootOneOf = sourceKeysPresent != 1)) {
+            val schemaMessages = filterSchemaMessages(flowSchema.validate(rawNode), suppressRootOneOf = sourceKeysPresent != 1)
+            for (msg in schemaMessages) {
                 errors.add("$fileLabel: ${formatSchemaMessage(msg)}")
             }
 
             // 2. Semantic validation (requires typed FlowConfig + project filesystem context)
-            val cfg = FlowConfigLoader.load(flowYaml)
+            // If Jackson binding fails because of a type mismatch already reported by JSON Schema, skip duplicate raw stack noise.
+            val cfg = try {
+                FlowConfigLoader.load(flowYaml)
+            } catch (e: Exception) {
+                if (schemaMessages.isEmpty() && sourceKeysPresent == 1) {
+                    errors.add("Failed to parse flow/$fileLabel: ${e.message}")
+                }
+                return 0
+            }
             val factName = FlowConfigLoader.effectiveFactName(flowYaml, cfg)
             if (cfg.mode.equals("replace_fact", ignoreCase = true) && factName == null) {
                 errors.add("$fileLabel: 'mode: replace_fact' requires 'fact: <name>' (or a named fact file).")

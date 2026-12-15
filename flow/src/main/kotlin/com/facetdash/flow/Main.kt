@@ -232,6 +232,7 @@ internal fun initProject(projectDir: Path, name: String) {
         Files.writeString(
             flowYaml,
             """
+            # yaml-language-server: ${'$'}schema=https://facetda.sh/schemas/flow.schema.json
             mode: swap                          # "swap" (zero-downtime), "replace", or "upsert"
             batch_size: 5000
             threads: 6
@@ -255,6 +256,7 @@ internal fun initProject(projectDir: Path, name: String) {
         Files.writeString(
             dashYaml,
             """
+            # yaml-language-server: ${'$'}schema=https://facetda.sh/schemas/dashboard.schema.json
             id: overview
             title: "$name Explorer"
             default_search:

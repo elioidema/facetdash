@@ -83,58 +83,60 @@ object CsvSource {
                 val csvReader = csvBuilder.ofCsvRecord(reader)
 
                 val iterator = csvReader.iterator()
-                if (!iterator.hasNext()) {
-                    println("   Skipping empty CSV [${fileIdx + 1}/${csvFiles.size}]: $fileName")
-                    System.out.flush()
-                    return@use
-                }
-
-                val headerIndex = HashMap<String, Int>()
-                var firstDataRecord: de.siegmar.fastcsv.reader.CsvRecord? = null
-                val colCount: Int
-
-                if (csvCfg.hasHeader) {
-                    val headerRecord = iterator.next()
-                    colCount = headerRecord.fieldCount
-                    for (i in 0 until colCount) {
-                        val rawCol = headerRecord.getField(i)
-                        val cleanCol = if (i == 0) rawCol.removePrefix("\uFEFF").trim() else rawCol.trim()
-                        headerIndex[cleanCol] = i
-                    }
-                } else {
-                    firstDataRecord = iterator.next()
-                    colCount = firstDataRecord.fieldCount
-                    for (i in 0 until colCount) {
-                        headerIndex[i.toString()] = i
-                    }
-                }
-
-                println(
-                    String.format(
-                        Locale.US,
-                        "   Reading CSV [%d/%d]: %s (%.2f MB, %d cols, delim='%s')",
-                        fileIdx + 1, csvFiles.size, fileName, fileSize / 1_048_576.0, colCount, delimiter
-                    )
-                )
-                System.out.flush()
-
-                val compiled = mapper.compile(headerIndex)
-                var rowBuffer = Array(colCount) { "" }
-                val docMap = mapper.newDocMap(compiled.fieldNames.size)
                 var lastLine = 1L
-
-                fun feed(rec: de.siegmar.fastcsv.reader.CsvRecord, stripBomOnFirst: Boolean = false) {
-                    lastLine = rec.startingLineNumber
-                    if (rec.fieldCount > rowBuffer.size) rowBuffer = Array(rec.fieldCount) { "" }
-                    for (i in 0 until rec.fieldCount) {
-                        val v = rec.getField(i)
-                        rowBuffer[i] = if (stripBomOnFirst && i == 0) v.removePrefix("\uFEFF") else v
-                    }
-                    for (i in rec.fieldCount until rowBuffer.size) rowBuffer[i] = ""
-                    sink.emit("$fileName:line $lastLine", rowBuffer, compiled, docMap)
-                }
-
                 try {
+                    if (!iterator.hasNext()) {
+                        println("   Skipping empty CSV [${fileIdx + 1}/${csvFiles.size}]: $fileName")
+                        System.out.flush()
+                        return@use
+                    }
+
+                    val headerIndex = HashMap<String, Int>()
+                    var firstDataRecord: de.siegmar.fastcsv.reader.CsvRecord? = null
+                    val colCount: Int
+
+                    if (csvCfg.hasHeader) {
+                        val headerRecord = iterator.next()
+                        lastLine = headerRecord.startingLineNumber
+                        colCount = headerRecord.fieldCount
+                        for (i in 0 until colCount) {
+                            val rawCol = headerRecord.getField(i)
+                            val cleanCol = if (i == 0) rawCol.removePrefix("\uFEFF").trim() else rawCol.trim()
+                            headerIndex[cleanCol] = i
+                        }
+                    } else {
+                        firstDataRecord = iterator.next()
+                        lastLine = firstDataRecord.startingLineNumber
+                        colCount = firstDataRecord.fieldCount
+                        for (i in 0 until colCount) {
+                            headerIndex[i.toString()] = i
+                        }
+                    }
+
+                    println(
+                        String.format(
+                            Locale.US,
+                            "   Reading CSV [%d/%d]: %s (%.2f MB, %d cols, delim='%s')",
+                            fileIdx + 1, csvFiles.size, fileName, fileSize / 1_048_576.0, colCount, delimiter
+                        )
+                    )
+                    System.out.flush()
+
+                    val compiled = mapper.compile(headerIndex)
+                    var rowBuffer = Array(colCount) { "" }
+                    val docMap = mapper.newDocMap(compiled.fieldNames.size)
+
+                    fun feed(rec: de.siegmar.fastcsv.reader.CsvRecord, stripBomOnFirst: Boolean = false) {
+                        lastLine = rec.startingLineNumber
+                        if (rec.fieldCount > rowBuffer.size) rowBuffer = Array(rec.fieldCount) { "" }
+                        for (i in 0 until rec.fieldCount) {
+                            val v = rec.getField(i)
+                            rowBuffer[i] = if (stripBomOnFirst && i == 0) v.removePrefix("\uFEFF") else v
+                        }
+                        for (i in rec.fieldCount until rowBuffer.size) rowBuffer[i] = ""
+                        sink.emit("$fileName:line $lastLine", rowBuffer, compiled, docMap)
+                    }
+
                     firstDataRecord?.let { feed(it, stripBomOnFirst = true) }
                     while (!sink.isLimitReached() && iterator.hasNext()) {
                         feed(iterator.next())

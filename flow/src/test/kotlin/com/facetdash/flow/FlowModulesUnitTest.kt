@@ -637,18 +637,45 @@ class FlowModulesUnitTest {
             initProject(projDir, "auth_proj")
             Files.writeString(projDir.resolve("flow/sources/data.csv"), "id,title,category,value\n1,Alpha,CatA,10\n", StandardCharsets.UTF_8)
 
-            // Without credentials -> rejected (exit code 1)
+            // Without credentials -> rejected (exit code 1) for both stats and run
             assertEquals(1, runCli(arrayOf("stats", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl)))
+            assertEquals(1, runCli(arrayOf("run", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl)))
 
-            // With --solr-user & --solr-pass -> stats, optimize, reload all succeed cleanly
+            // With --solr-user & --solr-pass -> stats, run (batch POST + commit), optimize, reload all succeed cleanly
             assertEquals(0, runCli(arrayOf("stats", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
+            assertEquals(0, runCli(arrayOf("run", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
             assertEquals(0, runCli(arrayOf("optimize", "auth_proj", "--segments", "2", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
             assertEquals(0, runCli(arrayOf("reload", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
+            assertTrue(authedPaths.any { it.contains("/update/json/docs") })
+            assertTrue(authedPaths.any { it.contains("commit=true") })
             assertTrue(authedPaths.any { it.contains("optimize=true") })
             assertTrue(authedPaths.any { it.contains("action=UNLOAD") })
             assertTrue(authedPaths.any { it.contains("action=CREATE") })
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `ProjectValidator avoids duplicate Jackson error when JSON Schema already reports type mismatch`(@TempDir tmp: Path) {
+        val proj = tmp.resolve("bad_type_proj")
+        Files.createDirectories(proj.resolve("data"))
+        Files.createDirectories(proj.resolve("flow"))
+        Files.createDirectories(proj.resolve("dashboards"))
+        Files.writeString(
+            proj.resolve("flow/flow.yaml"),
+            """
+            mode: replace
+            batch_size: "not_an_int"
+            csv:
+              file: "sources/a.csv"
+            mapping:
+              id: "${'$'}{id}"
+            """.trimIndent() + "\n"
+        )
+        val report = ProjectValidator.validate("bad_type_proj", proj)
+        assertFalse(report.isValid)
+        assertEquals(1, report.errors.size, "Expected single schema error without Jackson stack noise: ${report.errors}")
+        assertTrue(report.errors[0].contains("$.batch_size"))
     }
 }

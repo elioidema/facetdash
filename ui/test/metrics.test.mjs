@@ -113,4 +113,8 @@ test("buildFlowRunCommand adapts to OS and includes --file for non-default flow 
     buildFlowRunCommand("demo_finance", "budget.yaml", true),
     ".\\engine\\bin\\flow.cmd run demo_finance --file budget.yaml"
   );
+  assert.equal(
+    buildFlowRunCommand("demo_finance", "hierarchies.yaml", false),
+    "./engine/bin/flow.sh run demo_finance"
+  );
 });

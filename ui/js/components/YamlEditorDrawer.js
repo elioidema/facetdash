@@ -1,38 +1,4 @@
 import { html, useState, useEffect, useRef, useCallback } from "../../vendor/htm-preact.mjs";
-import {
-  EditorState,
-  RangeSetBuilder,
-  EditorView,
-  keymap,
-  lineNumbers,
-  highlightActiveLine,
-  highlightActiveLineGutter,
-  drawSelection,
-  Decoration,
-  WidgetType,
-  ViewPlugin,
-  defaultKeymap,
-  history,
-  historyKeymap,
-  indentWithTab,
-  syntaxHighlighting,
-  HighlightStyle,
-  indentOnInput,
-  bracketMatching,
-  foldGutter,
-  foldKeymap,
-  indentUnit,
-  yaml,
-  json,
-  linter,
-  lintGutter,
-  forceLinting,
-  autocompletion,
-  completionKeymap,
-  startCompletion,
-  completionStatus,
-  tags,
-} from "../../vendor/cm6-yaml.mjs";
 import { parseYamlText, dumpYaml } from "../discovery.js";
 import {
   getYamlAutocompleteContext,
@@ -40,12 +6,30 @@ import {
   findAddableSections,
   insertSectionItem,
 } from "../yaml-assist.js";
-import { loadYamlSchemas, validateYamlDocument } from "../yaml-validator.js";
+import {
+  loadYamlSchemas,
+  validateYamlDocument,
+  isHierarchiesFileName,
+  setValidatorConstructor,
+} from "../yaml-validator.js";
 import { TrashIcon } from "./Icons.js";
+
+let cm6ModulePromise = null;
+
+function loadCm6() {
+  if (!cm6ModulePromise) {
+    cm6ModulePromise = import("../../vendor/cm6-yaml.mjs").then((mod) => {
+      if (mod?.Validator) setValidatorConstructor(mod.Validator);
+      return mod;
+    });
+  }
+  return cm6ModulePromise;
+}
 
 export function buildFlowRunCommand(project, fileName = "flow.yaml", isWindows = false) {
   const bin = isWindows ? ".\\engine\\bin\\flow.cmd" : "./engine/bin/flow.sh";
-  const fileFlag = fileName && fileName !== "flow.yaml" ? ` --file ${fileName}` : "";
+  const skipFileFlag = !fileName || fileName === "flow.yaml" || fileName === "flow.yml" || isHierarchiesFileName(fileName);
+  const fileFlag = skipFileFlag ? "" : ` --file ${fileName}`;
   return `${bin} run ${project}${fileFlag}`;
 }
 
@@ -71,151 +55,176 @@ function extractComponent(dash, section, index) {
   return dash;
 }
 
-const darkYamlHighlight = HighlightStyle.define([
-  { tag: [tags.propertyName, tags.attributeName], color: "#7dd3fc" },
-  { tag: [tags.string, tags.special(tags.string)], color: "#86efac" },
-  { tag: [tags.number, tags.integer, tags.float], color: "#fcd34d" },
-  { tag: [tags.bool, tags.null, tags.atom], color: "#f9a8d4" },
-  { tag: [tags.comment], color: "#64748b", fontStyle: "italic" },
-  { tag: [tags.punctuation, tags.separator, tags.bracket], color: "#94a3b8" },
-  { tag: [tags.keyword, tags.operator], color: "#c4b5fd" },
-]);
-
-const darkDrawerTheme = EditorView.theme({
-  "&": {
-    height: "100%",
-    width: "100%",
-    backgroundColor: "#0f172a",
-    color: "#e2e8f0",
-    fontSize: "12.5px",
-    fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
-    borderRadius: "8px",
-    border: "1px solid #334155",
-    overflow: "hidden",
-  },
-  "&.cm-focused": {
-    outline: "2px solid #38bdf8",
-    outlineOffset: "-1px",
-  },
-  ".cm-scroller": {
-    overflow: "auto",
-    lineHeight: "20px",
-    fontFamily: "inherit",
-  },
-  ".cm-content": {
-    padding: "10px 4px",
-    caretColor: "#38bdf8",
-  },
-  ".cm-gutters": {
-    backgroundColor: "#0b1220",
-    color: "#64748b",
-    borderRight: "1px solid #1e293b",
-    paddingRight: "2px",
-  },
-  ".cm-activeLine": {
-    backgroundColor: "rgba(56, 189, 248, 0.08)",
-  },
-  ".cm-activeLineGutter": {
-    backgroundColor: "rgba(56, 189, 248, 0.14)",
-    color: "#cbd5e1",
-  },
-  ".cm-selectionBackground, ::selection": {
-    backgroundColor: "rgba(37, 99, 235, 0.42) !important",
-  },
-  ".cm-cursor": {
-    borderLeftColor: "#38bdf8",
-  },
-  ".cm-foldPlaceholder": {
-    backgroundColor: "#1e293b",
-    border: "1px solid #334155",
-    color: "#94a3b8",
-    padding: "0 4px",
-    borderRadius: "4px",
-  },
-  ".cm-tooltip": {
-    backgroundColor: "#1e293b",
-    border: "1px solid #475569",
-    borderRadius: "7px",
-    color: "#e2e8f0",
-    boxShadow: "0 12px 28px rgba(2, 6, 23, 0.55)",
-  },
-  ".cm-tooltip-autocomplete > ul": {
-    fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
-    fontSize: "12px",
-    maxHeight: "230px",
-  },
-  ".cm-tooltip-autocomplete > ul > li": {
-    padding: "4px 9px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "10px",
-  },
-  ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
-    backgroundColor: "#2563eb",
-    color: "#ffffff",
-  },
-  ".cm-completionDetail": {
-    fontSize: "10px",
-    fontWeight: "700",
-    textTransform: "uppercase",
-    opacity: "0.78",
-    marginLeft: "8px",
-  },
-  ".cm-diagnostic-error": {
-    borderLeft: "3px solid #ef4444",
-    padding: "4px 8px",
-    fontSize: "12px",
-  },
-  ".cm-diagnostic-warning": {
-    borderLeft: "3px solid #f59e0b",
-    padding: "4px 8px",
-    fontSize: "12px",
-  },
-}, { dark: true });
-
-class InlineAddWidget extends WidgetType {
-  constructor(sec, label, onAdd) {
-    super();
-    this.sec = sec;
-    this.label = label;
-    this.onAdd = onAdd;
+/**
+ * Computes a minimal single-range CodeMirror change between oldDoc and newDoc
+ * so replacing an option or inserting a section item preserves unrelated code folds.
+ */
+function computeMinimalChange(oldDoc, newDoc) {
+  let start = 0;
+  const minLen = Math.min(oldDoc.length, newDoc.length);
+  while (start < minLen && oldDoc.charCodeAt(start) === newDoc.charCodeAt(start)) {
+    start++;
   }
-
-  eq(other) {
-    return (
-      other.sec.section === this.sec.section &&
-      other.sec.endLine === this.sec.endLine &&
-      other.label === this.label
-    );
+  let oldEnd = oldDoc.length;
+  let newEnd = newDoc.length;
+  while (oldEnd > start && newEnd > start && oldDoc.charCodeAt(oldEnd - 1) === newDoc.charCodeAt(newEnd - 1)) {
+    oldEnd--;
+    newEnd--;
   }
-
-  toDOM(view) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "yaml-inline-add-btn";
-    btn.title = this.label;
-    btn.setAttribute("aria-label", this.label);
-    btn.innerHTML =
-      '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" /></svg>';
-    btn.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-    btn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      this.onAdd(view, this.sec);
-    });
-    return btn;
-  }
-
-  ignoreEvent() {
-    return true;
-  }
+  return { from: start, to: oldEnd, insert: newDoc.slice(start, newEnd) };
 }
 
-function buildInlineAddPlugin(targetRef, trRef, onAdd) {
+function createCm6ThemeAndHighlight(cm6) {
+  const { EditorView, HighlightStyle, tags } = cm6;
+  const darkYamlHighlight = HighlightStyle.define([
+    { tag: [tags.propertyName, tags.attributeName], color: "#7dd3fc" },
+    { tag: [tags.string, tags.special(tags.string)], color: "#86efac" },
+    { tag: [tags.number, tags.integer, tags.float], color: "#fcd34d" },
+    { tag: [tags.bool, tags.null, tags.atom], color: "#f9a8d4" },
+    { tag: [tags.comment], color: "#64748b", fontStyle: "italic" },
+    { tag: [tags.punctuation, tags.separator, tags.bracket], color: "#94a3b8" },
+    { tag: [tags.keyword, tags.operator], color: "#c4b5fd" },
+  ]);
+
+  const darkDrawerTheme = EditorView.theme({
+    "&": {
+      height: "100%",
+      width: "100%",
+      backgroundColor: "#0f172a",
+      color: "#e2e8f0",
+      fontSize: "12.5px",
+      fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
+      borderRadius: "8px",
+      border: "1px solid #334155",
+      overflow: "hidden",
+    },
+    "&.cm-focused": {
+      outline: "2px solid #38bdf8",
+      outlineOffset: "-1px",
+    },
+    ".cm-scroller": {
+      overflow: "auto",
+      lineHeight: "20px",
+      fontFamily: "inherit",
+    },
+    ".cm-content": {
+      padding: "10px 4px",
+      caretColor: "#38bdf8",
+    },
+    ".cm-gutters": {
+      backgroundColor: "#0b1220",
+      color: "#64748b",
+      borderRight: "1px solid #1e293b",
+      paddingRight: "2px",
+    },
+    ".cm-activeLine": {
+      backgroundColor: "rgba(56, 189, 248, 0.08)",
+    },
+    ".cm-activeLineGutter": {
+      backgroundColor: "rgba(56, 189, 248, 0.14)",
+      color: "#cbd5e1",
+    },
+    ".cm-selectionBackground, ::selection": {
+      backgroundColor: "rgba(37, 99, 235, 0.42) !important",
+    },
+    ".cm-cursor": {
+      borderLeftColor: "#38bdf8",
+    },
+    ".cm-foldPlaceholder": {
+      backgroundColor: "#1e293b",
+      border: "1px solid #334155",
+      color: "#94a3b8",
+      padding: "0 4px",
+      borderRadius: "4px",
+    },
+    ".cm-tooltip": {
+      backgroundColor: "#1e293b",
+      border: "1px solid #475569",
+      borderRadius: "7px",
+      color: "#e2e8f0",
+      boxShadow: "0 12px 28px rgba(2, 6, 23, 0.55)",
+    },
+    ".cm-tooltip-autocomplete > ul": {
+      fontFamily: "ui-monospace, SFMono-Regular, Consolas, Menlo, monospace",
+      fontSize: "12px",
+      maxHeight: "230px",
+    },
+    ".cm-tooltip-autocomplete > ul > li": {
+      padding: "4px 9px",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: "10px",
+    },
+    ".cm-tooltip-autocomplete > ul > li[aria-selected]": {
+      backgroundColor: "#2563eb",
+      color: "#ffffff",
+    },
+    ".cm-completionDetail": {
+      fontSize: "10px",
+      fontWeight: "700",
+      textTransform: "uppercase",
+      opacity: "0.78",
+      marginLeft: "8px",
+    },
+    ".cm-diagnostic-error": {
+      borderLeft: "3px solid #ef4444",
+      padding: "4px 8px",
+      fontSize: "12px",
+    },
+    ".cm-diagnostic-warning": {
+      borderLeft: "3px solid #f59e0b",
+      padding: "4px 8px",
+      fontSize: "12px",
+    },
+  }, { dark: true });
+
+  return { darkDrawerTheme, darkYamlHighlight };
+}
+
+function buildInlineAddPlugin(cm6, targetRef, trRef, onAdd) {
+  const { WidgetType, ViewPlugin, Decoration, RangeSetBuilder } = cm6;
+
+  class InlineAddWidget extends WidgetType {
+    constructor(sec, label) {
+      super();
+      this.sec = sec;
+      this.label = label;
+    }
+
+    eq(other) {
+      return (
+        other.sec.section === this.sec.section &&
+        other.sec.endLine === this.sec.endLine &&
+        other.label === this.label
+      );
+    }
+
+    toDOM(view) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "yaml-inline-add-btn";
+      btn.title = this.label;
+      btn.setAttribute("aria-label", this.label);
+      btn.innerHTML =
+        '<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" /></svg>';
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onAdd(view, this.sec);
+      });
+      return btn;
+    }
+
+    ignoreEvent() {
+      return true;
+    }
+  }
+
   return ViewPlugin.fromClass(
     class {
       constructor(view) {
@@ -247,7 +256,7 @@ function buildInlineAddPlugin(targetRef, trRef, onAdd) {
             line.to,
             line.to,
             Decoration.widget({
-              widget: new InlineAddWidget(sec, label, onAdd),
+              widget: new InlineAddWidget(sec, label),
               side: 1,
             })
           );
@@ -260,15 +269,11 @@ function buildInlineAddPlugin(targetRef, trRef, onAdd) {
 }
 
 /**
- * Focused YAML / JSON Editor Drawer powered by offline CodeMirror 6 + Draft-07 JSON Schema linting:
- *   - Opens strictly to the clicked target (component, full dashboard, flow.yaml, or read-only Solr Query JSON)
- *   - Syntax highlighting, line numbers, code folding, undo/redo, live red/amber schema squiggles
- *   - Context-aware autocomplete for fixed YAML enum options and indexed Solr fields
- *   - Inline `+` widgets directly at the end of addable YAML list sections
- *   - Auto-applies valid edits live on close (Close button, backdrop click, Escape, or Ctrl/Cmd+Enter)
+ * Focused YAML / JSON Editor Drawer powered by lazy-loaded offline CodeMirror 6
+ * + Draft-07 JSON Schema linting (0 KiB startup cost for read-only viewers).
  */
 export function YamlEditorDrawer({
-  target,          // { mode: "component" | "dashboard" | "flow" | "solr_query", title, section?, index? }
+  target,          // { mode: "component" | "dashboard" | "flow" | "solr_query", title, section?, index?, fileName? }
   project,
   dashFile,
   dashboard,
@@ -291,7 +296,10 @@ export function YamlEditorDrawer({
   const [statusMsg, setStatusMsg] = useState("");
 
   const cmHostRef = useRef(null);
+  const cm6Ref = useRef(null);
   const viewRef = useRef(null);
+  const mountedTargetRef = useRef(null);
+  const skipNextSelfRemountRef = useRef(false);
   const initialTextRef = useRef("");
   const textRef = useRef("");
   const fileHandles = useRef({});
@@ -377,29 +385,19 @@ export function YamlEditorDrawer({
   const closeApplyRef = useRef(handleCloseWithApply);
   closeApplyRef.current = handleCloseWithApply;
 
-  // Load shared Draft-07 JSON Schemas once
+  // Lazy-load CodeMirror 6 + shared Draft-07 JSON Schemas on first drawer open,
+  // and mount EditorView (skipping destructive remount on self-originated Save/Download updates).
   useEffect(() => {
-    let active = true;
-    loadYamlSchemas().then((loaded) => {
-      if (!active) return;
-      schemasRef.current = loaded;
-      if (viewRef.current) {
-        forceLinting(viewRef.current);
-      }
-    });
-    return () => { active = false; };
-  }, []);
-
-  // Mount & configure CodeMirror 6 whenever target opens or switches
-  useEffect(() => {
-    setParseError(null);
-    setSchemaDiagnostics([]);
-    setStatusMsg("");
     if (!target) {
       if (viewRef.current) {
         viewRef.current.destroy();
         viewRef.current = null;
       }
+      mountedTargetRef.current = null;
+      skipNextSelfRemountRef.current = false;
+      setParseError(null);
+      setSchemaDiagnostics([]);
+      setStatusMsg("");
       return;
     }
 
@@ -415,186 +413,243 @@ export function YamlEditorDrawer({
       initial = snippet !== undefined ? dumpYaml(snippet) : "";
     }
 
+    // Preserve active CodeMirror 6 instance (undo stack, cursor, folds, statusMsg) on self-originated Save/Download
+    if (skipNextSelfRemountRef.current && viewRef.current && mountedTargetRef.current === target) {
+      skipNextSelfRemountRef.current = false;
+      initialTextRef.current = viewRef.current.state.doc.toString();
+      return;
+    }
+
+    setParseError(null);
+    setSchemaDiagnostics([]);
+    setStatusMsg("");
     initialTextRef.current = initial;
     textRef.current = initial;
     setText(initial);
 
-    const host = cmHostRef.current;
-    if (!host) return;
+    let cancelled = false;
 
-    if (viewRef.current) {
-      viewRef.current.destroy();
-      viewRef.current = null;
-    }
+    Promise.all([loadCm6(), loadYamlSchemas()]).then(([cm6, loadedSchemas]) => {
+      if (cancelled) return;
+      cm6Ref.current = cm6;
+      schemasRef.current = loadedSchemas;
 
-    const isReadOnlyMode = target.mode === "solr_query";
+      const host = cmHostRef.current;
+      if (!host) return;
 
-    const yamlCompletionSource = (context) => {
-      const docText = context.state.doc.toString();
-      const ctx = getYamlAutocompleteContext(docText, context.pos, targetRef.current, schemaFieldsRef.current);
-      if (!ctx || !ctx.options || ctx.options.length === 0) return null;
+      if (viewRef.current) {
+        viewRef.current.destroy();
+        viewRef.current = null;
+      }
 
-      return {
-        from: ctx.replaceFrom,
-        to: ctx.replaceTo,
-        filter: false,
-        options: ctx.options.map((opt) => {
-          const meta = ctx.optionMeta?.[opt] || null;
-          return {
-            label: opt,
-            detail: meta?.group || (ctx.exactMatch === opt ? "✓" : ""),
-            info: meta?.type ? `${opt} (${meta.type})` : undefined,
-            apply: (view, _completion, _from, _to) => {
-              const curDoc = view.state.doc.toString();
-              const freshCtx =
-                getYamlAutocompleteContext(curDoc, view.state.selection.main.head, targetRef.current, schemaFieldsRef.current) || ctx;
-              const { nextText, nextCursorPos } = applyYamlAutocomplete(curDoc, freshCtx, opt);
-              view.dispatch({
-                changes: { from: 0, to: curDoc.length, insert: nextText },
-                selection: { anchor: nextCursorPos },
-              });
-            },
-          };
-        }),
+      const {
+        EditorState,
+        EditorView,
+        keymap,
+        lineNumbers,
+        highlightActiveLine,
+        highlightActiveLineGutter,
+        drawSelection,
+        defaultKeymap,
+        history,
+        historyKeymap,
+        indentWithTab,
+        syntaxHighlighting,
+        indentOnInput,
+        bracketMatching,
+        foldGutter,
+        foldKeymap,
+        indentUnit,
+        yaml,
+        json,
+        linter,
+        lintGutter,
+        forceLinting,
+        autocompletion,
+        completionKeymap,
+        startCompletion,
+      } = cm6;
+
+      const { darkDrawerTheme, darkYamlHighlight } = createCm6ThemeAndHighlight(cm6);
+      const isReadOnlyMode = target.mode === "solr_query";
+
+      const yamlCompletionSource = (context) => {
+        const docText = context.state.doc.toString();
+        const ctx = getYamlAutocompleteContext(docText, context.pos, targetRef.current, schemaFieldsRef.current);
+        if (!ctx || !ctx.options || ctx.options.length === 0) return null;
+
+        return {
+          from: ctx.replaceFrom,
+          to: ctx.replaceTo,
+          filter: false,
+          options: ctx.options.map((opt) => {
+            const meta = ctx.optionMeta?.[opt] || null;
+            return {
+              label: opt,
+              detail: meta?.group || (ctx.exactMatch === opt ? "✓" : ""),
+              info: meta?.type ? `${opt} (${meta.type})` : undefined,
+              apply: (view) => {
+                const curDoc = view.state.doc.toString();
+                const freshCtx =
+                  getYamlAutocompleteContext(curDoc, view.state.selection.main.head, targetRef.current, schemaFieldsRef.current) || ctx;
+                const { nextText, nextCursorPos } = applyYamlAutocomplete(curDoc, freshCtx, opt);
+                view.dispatch({
+                  changes: computeMinimalChange(curDoc, nextText),
+                  selection: { anchor: nextCursorPos },
+                });
+              },
+            };
+          }),
+        };
       };
-    };
 
-    const schemaLinter = linter(
-      (view) => {
-        const curTarget = targetRef.current;
-        if (!curTarget || curTarget.mode === "solr_query") return [];
-        const docText = view.state.doc.toString();
-        const diags = validateYamlDocument(docText, curTarget, schemasRef.current);
-        setSchemaDiagnostics(diags);
-        const docLen = view.state.doc.length;
-        return diags.map((d) => {
-          const from = Math.max(0, Math.min(docLen, d.from));
-          const to = Math.max(from, Math.min(docLen, Math.max(d.to, Math.min(docLen, from + 1))));
-          return {
-            from,
-            to,
-            severity: d.severity || "error",
-            message: d.path && d.path !== "/" ? `${d.path}: ${d.message}` : d.message,
-          };
+      const schemaLinter = linter(
+        (view) => {
+          const curTarget = targetRef.current;
+          if (!curTarget || curTarget.mode === "solr_query") return [];
+          const docText = view.state.doc.toString();
+          const diags = validateYamlDocument(docText, curTarget, schemasRef.current);
+          setSchemaDiagnostics(diags);
+          const docLen = view.state.doc.length;
+          return diags.map((d) => {
+            const from = Math.max(0, Math.min(docLen, d.from));
+            const to = Math.max(from, Math.min(docLen, Math.max(d.to, Math.min(docLen, from + 1))));
+            return {
+              from,
+              to,
+              severity: d.severity || "error",
+              message: d.path && d.path !== "/" ? `${d.path}: ${d.message}` : d.message,
+            };
+          });
+        },
+        { delay: 220 }
+      );
+
+      const handleInlineAdd = (view, sec) => {
+        const curDoc = view.state.doc.toString();
+        const { nextText, selectionStart, selectionEnd } = insertSectionItem(
+          curDoc,
+          sec,
+          schemaFieldsRef.current
+        );
+        view.dispatch({
+          changes: computeMinimalChange(curDoc, nextText),
+          selection: { anchor: selectionStart, head: selectionEnd },
+          scrollIntoView: true,
         });
-      },
-      { delay: 220 }
-    );
+        view.focus();
+      };
 
-    const handleInlineAdd = (view, sec) => {
-      const curDoc = view.state.doc.toString();
-      const { nextText, selectionStart, selectionEnd } = insertSectionItem(
-        curDoc,
-        sec,
-        schemaFieldsRef.current
-      );
-      view.dispatch({
-        changes: { from: 0, to: curDoc.length, insert: nextText },
-        selection: { anchor: selectionStart, head: selectionEnd },
-        scrollIntoView: true,
-      });
-      view.focus();
-    };
+      const extensions = [
+        lineNumbers(),
+        highlightActiveLineGutter(),
+        highlightActiveLine(),
+        drawSelection(),
+        bracketMatching(),
+        foldGutter(),
+        indentUnit.of("  "),
+        darkDrawerTheme,
+        syntaxHighlighting(darkYamlHighlight),
+        isReadOnlyMode ? json() : yaml(),
+      ];
 
-    const extensions = [
-      lineNumbers(),
-      highlightActiveLineGutter(),
-      highlightActiveLine(),
-      drawSelection(),
-      bracketMatching(),
-      foldGutter(),
-      indentUnit.of("  "),
-      darkDrawerTheme,
-      syntaxHighlighting(darkYamlHighlight),
-      isReadOnlyMode ? json() : yaml(),
-    ];
-
-    if (isReadOnlyMode) {
-      extensions.push(
-        EditorState.readOnly.of(true),
-        EditorView.editable.of(false),
-        keymap.of([...foldKeymap])
-      );
-    } else {
-      extensions.push(
-        history(),
-        indentOnInput(),
-        lintGutter(),
-        schemaLinter,
-        autocompletion({
-          override: [yamlCompletionSource],
-          activateOnTyping: true,
-          icons: false,
-          maxRenderedOptions: 40,
-        }),
-        buildInlineAddPlugin(targetRef, trRef, handleInlineAdd),
-        keymap.of([
-          {
-            key: "Mod-Enter",
-            run: () => {
-              closeApplyRef.current();
-              return true;
+      if (isReadOnlyMode) {
+        extensions.push(
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+          keymap.of([...foldKeymap])
+        );
+      } else {
+        extensions.push(
+          history(),
+          indentOnInput(),
+          lintGutter(),
+          schemaLinter,
+          autocompletion({
+            override: [yamlCompletionSource],
+            activateOnTyping: true,
+            icons: false,
+            maxRenderedOptions: 40,
+          }),
+          buildInlineAddPlugin(cm6, targetRef, trRef, handleInlineAdd),
+          keymap.of([
+            {
+              key: "Mod-Enter",
+              run: () => {
+                closeApplyRef.current();
+                return true;
+              },
             },
-          },
-          ...completionKeymap,
-          {
-            key: "Escape",
-            run: () => {
-              closeApplyRef.current();
-              return true;
+            ...completionKeymap,
+            {
+              key: "Escape",
+              run: () => {
+                closeApplyRef.current();
+                return true;
+              },
             },
-          },
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...foldKeymap,
-          indentWithTab,
-        ]),
-        EditorView.domEventHandlers({
-          mouseup: (_event, view) => {
-            requestAnimationFrame(() => {
-              if (!viewRef.current) return;
-              const docText = view.state.doc.toString();
-              const pos = view.state.selection.main.head;
-              const ctx = getYamlAutocompleteContext(docText, pos, targetRef.current, schemaFieldsRef.current);
-              if (ctx && ctx.options.length > 0) {
-                startCompletion(view);
+            ...defaultKeymap,
+            ...historyKeymap,
+            ...foldKeymap,
+            indentWithTab,
+          ]),
+          EditorView.domEventHandlers({
+            mouseup: (_event, view) => {
+              requestAnimationFrame(() => {
+                if (!viewRef.current || !view.state.selection.main.empty) return;
+                const docText = view.state.doc.toString();
+                const pos = view.state.selection.main.head;
+                const ctx = getYamlAutocompleteContext(docText, pos, targetRef.current, schemaFieldsRef.current);
+                if (ctx && ctx.options.length > 0) {
+                  startCompletion(view);
+                }
+              });
+              return false;
+            },
+          }),
+          EditorView.updateListener.of((update) => {
+            if (update.docChanged) {
+              const next = update.state.doc.toString();
+              textRef.current = next;
+              setText(next);
+              setStatusMsg("");
+              try {
+                parseYamlText(next);
+                setParseError(null);
+              } catch (e) {
+                setParseError(e.message);
               }
-            });
-            return false;
-          },
-        }),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            const next = update.state.doc.toString();
-            textRef.current = next;
-            setText(next);
-            setStatusMsg("");
-            try {
-              parseYamlText(next);
-              setParseError(null);
-            } catch (e) {
-              setParseError(e.message);
             }
-          }
-        })
-      );
-    }
+          })
+        );
+      }
 
-    const view = new EditorView({
-      state: EditorState.create({ doc: initial, extensions }),
-      parent: host,
+      const view = new EditorView({
+        state: EditorState.create({ doc: initial, extensions }),
+        parent: host,
+      });
+      viewRef.current = view;
+      mountedTargetRef.current = target;
+
+      if (!isReadOnlyMode) {
+        forceLinting(view);
+      }
     });
-    viewRef.current = view;
-
-    if (!isReadOnlyMode) {
-      forceLinting(view);
-    }
 
     return () => {
-      view.destroy();
-      if (viewRef.current === view) viewRef.current = null;
+      cancelled = true;
     };
   }, [target, dashboard, flowYamlText, solrQueryText]);
+
+  // Destroy EditorView cleanly if the component itself unmounts
+  useEffect(() => {
+    return () => {
+      if (viewRef.current) {
+        viewRef.current.destroy();
+        viewRef.current = null;
+      }
+    };
+  }, []);
 
   // Escape closes autocomplete first (handled by CM6 completionKeymap), then closes & applies the drawer
   useEffect(() => {
@@ -602,7 +657,8 @@ export function YamlEditorDrawer({
     const onKey = (e) => {
       if (e.key === "Escape" && !e.defaultPrevented) {
         const view = viewRef.current;
-        if (view && completionStatus(view.state) !== null) {
+        const cm6 = cm6Ref.current;
+        if (view && cm6 && cm6.completionStatus(view.state) !== null) {
           return;
         }
         e.preventDefault();
@@ -643,14 +699,14 @@ export function YamlEditorDrawer({
   const handleDownload = () => {
     try {
       const { filename, content, nextDash } = getSavePayload();
+      triggerDownload(filename, content);
+      skipNextSelfRemountRef.current = true;
+      initialTextRef.current = viewRef.current ? viewRef.current.state.doc.toString() : content;
       if (target.mode !== "flow" && nextDash) {
         onApplyDashboard(nextDash);
-        initialTextRef.current = content;
       } else if (target.mode === "flow") {
         onUpdateFlowYaml(content);
-        initialTextRef.current = content;
       }
-      triggerDownload(filename, content);
       setStatusMsg(tr("drawer.downloaded", { file: filename }));
     } catch (e) {
       setParseError(e.message);
@@ -660,11 +716,6 @@ export function YamlEditorDrawer({
   const handleSaveToFile = async () => {
     try {
       const { filename, content, handleKey, nextDash } = getSavePayload();
-      if (target.mode !== "flow" && nextDash) {
-        onApplyDashboard(nextDash);
-      } else {
-        onUpdateFlowYaml(content);
-      }
 
       if (typeof window.showSaveFilePicker === "function") {
         let handle = fileHandles.current[handleKey];
@@ -678,14 +729,26 @@ export function YamlEditorDrawer({
         const writable = await handle.createWritable();
         await writable.write(content);
         await writable.close();
-        initialTextRef.current = content;
-        if (target.mode !== "flow" && nextDash && onMarkSaved) {
-          onMarkSaved(nextDash);
+
+        // Only mutate live state AFTER disk write succeeds (canceling picker leaves state untouched)
+        skipNextSelfRemountRef.current = true;
+        initialTextRef.current = viewRef.current ? viewRef.current.state.doc.toString() : content;
+        if (target.mode !== "flow" && nextDash) {
+          onApplyDashboard(nextDash);
+          if (onMarkSaved) onMarkSaved(nextDash);
+        } else if (target.mode === "flow") {
+          onUpdateFlowYaml(content);
         }
         setStatusMsg(tr("drawer.savedDirectly", { file: handle.name }));
       } else {
-        initialTextRef.current = content;
         triggerDownload(filename, content);
+        skipNextSelfRemountRef.current = true;
+        initialTextRef.current = viewRef.current ? viewRef.current.state.doc.toString() : content;
+        if (target.mode !== "flow" && nextDash) {
+          onApplyDashboard(nextDash);
+        } else if (target.mode === "flow") {
+          onUpdateFlowYaml(content);
+        }
         setStatusMsg(tr("drawer.downloaded", { file: filename }));
       }
     } catch (e) {

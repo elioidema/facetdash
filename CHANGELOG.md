@@ -2,6 +2,15 @@
 
 All notable changes to FacetDash are documented in this file.
 
+## [0.1.0-beta.3] - 2026-12-15
+
+### Fixed
+- **Clean release zip & empty `projects/` by default**: Fixed duplicate `slot_a`/`slot_b` `core.properties` in the `v0.1.0-beta.2` release archive that prevented Solr from starting on fresh unpack. `projects/` now starts clean and empty (`projects/README.txt` only), and `release.yml` smoke-tests the freshly unzipped archive (0 initial cores, `flow generate`, `flow run`, HTTP 200 on `/`).
+- **Friendly 0-cores empty workspace UI**: Shows an onboarding card with copyable `flow generate` / `flow run` quickstart commands (instead of an error banner), disables the dataset dropdown with `"No datasets yet"`, and keeps the top-right Refresh button and `⋮` tools menu always accessible.
+
+### Changed
+- **On-demand scaffolding for all 6 sample projects via `flow generate`**: Added `--industry jdbc` (`demo_jdbc_store`) and `--industry wikimedia` (`demo_wikimedia_live`) alongside `retail`, `helpdesk`, `website`, and `finance`, with automatic industry inference for `demo_*` project names.
+
 ## [0.1.0-beta.2] - 2026-12-15
 
 ### Added

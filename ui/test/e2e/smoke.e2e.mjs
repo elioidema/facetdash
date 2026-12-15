@@ -329,11 +329,19 @@ test("responsive mobile/tablet viewport (< 960px) renders collapsible filter dra
     await page.goto(`${BASE_URL}/?p=demo_retail`, { waitUntil: "domcontentloaded" });
     await waitForDashboardReady();
 
-    // Mobile filters button is visible and opens slide-over sidebar drawer
+    // Mobile filters button is visible and opens slide-over sidebar drawer (wait for 200ms slide transition)
     const filtersBtn = page.locator(".mobile-filters-btn");
     await filtersBtn.waitFor({ state: "visible", timeout: 5000 });
     await filtersBtn.click();
     await page.waitForSelector(".sidebar.sidebar-open", { timeout: 5000 });
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector(".sidebar.sidebar-open");
+        return el && el.getBoundingClientRect().x >= -2;
+      },
+      null,
+      { timeout: 3000 }
+    );
 
     const sidebarBox = await page.locator(".sidebar.sidebar-open").boundingBox();
     assert.ok(sidebarBox && sidebarBox.x >= -2 && sidebarBox.width > 200, `Expected open sidebar on screen, got: ${JSON.stringify(sidebarBox)}`);

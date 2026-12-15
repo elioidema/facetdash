@@ -1,5 +1,5 @@
 {
-  "_comment": "Optional read-only browser security template. Rename to security.json in engine/runtime/ and replace the salted SHA-256 admin credential to allow anonymous read-only /query + core listing while requiring BasicAuth (FACETDASH_SOLR_USER/FACETDASH_SOLR_PASS or --solr-user/--solr-pass) for /update and admin mutations.",
+  "_comment": "Optional read-only browser security template. Rename to security.json in engine/runtime/, replace the salted SHA-256 admin credential, and export FACETDASH_SOLR_USER + FACETDASH_SOLR_PASS before starting FacetDash or running flow. Allows anonymous read-only /query, /admin/luke, and core listing while requiring BasicAuth for /update, /admin/info/system, and admin mutations.",
   "authentication": {
     "blockUnknown": false,
     "class": "solr.BasicAuthPlugin",

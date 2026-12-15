@@ -46,6 +46,10 @@ RUNTIME_DIR="$ENGINE_DIR/runtime"
 
 export SOLR_LOGS_DIR="$RUNTIME_DIR/pids"
 export SOLR_SECURITY_MANAGER_ENABLED="${SOLR_SECURITY_MANAGER_ENABLED:-false}"
+if [[ -n "${FACETDASH_SOLR_USER:-}" && -n "${FACETDASH_SOLR_PASS:-}" && -z "${SOLR_AUTH_TYPE:-}" ]]; then
+  export SOLR_AUTH_TYPE="basic"
+  export SOLR_AUTHENTICATION_OPTS="-Dbasicauth=${FACETDASH_SOLR_USER}:${FACETDASH_SOLR_PASS}"
+fi
 
 echo "== Starting FacetDash (Apache Solr + Zero-Build Explorer UI) =="
 echo "   Engine:   $ENGINE_DIR"

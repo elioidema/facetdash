@@ -81,6 +81,10 @@ $env:SOLR_LOGS_DIR = Join-Path $RuntimeDir "pids"
 if (-not $env:SOLR_SECURITY_MANAGER_ENABLED) {
     $env:SOLR_SECURITY_MANAGER_ENABLED = "false"
 }
+if ($env:FACETDASH_SOLR_USER -and $env:FACETDASH_SOLR_PASS -and (-not $env:SOLR_AUTH_TYPE)) {
+    $env:SOLR_AUTH_TYPE = "basic"
+    $env:SOLR_AUTHENTICATION_OPTS = "-Dbasicauth=$($env:FACETDASH_SOLR_USER):$($env:FACETDASH_SOLR_PASS)"
+}
 
 if ($Foreground) {
     & $SolrCmd start -f -p $Port -m $Heap -s $RuntimeProp -a $JavaOpts

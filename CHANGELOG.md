@@ -2,6 +2,23 @@
 
 All notable changes to FacetDash are documented in this file.
 
+## [0.1.0-beta.2] - 2026-12-15
+
+### Added
+- **Shared Draft-07 JSON Schemas (`ui/schemas/dashboard.schema.json`, `ui/schemas/flow.schema.json`)**: Single source of truth powering `flow validate` (`com.networknt:json-schema-validator`), live browser squiggles, IDE autocomplete (`# yaml-language-server` hints in `flow init`), and published at `https://facetda.sh/schemas/`.
+- **Offline CodeMirror 6 YAML/JSON Drawer**: Lazy-loaded vendored ESM bundle (`ui/vendor/cm6-yaml.mjs`, 0 KiB startup cost for read-only viewers) with YAML/JSON syntax highlighting, line numbers, code folding, undo/redo, live red/amber schema lint squiggles, native autocomplete, and inline `+` section add widgets.
+- **Offline `flow run <project> --dry-run [--limit N]`**: Preview mapped Solr JSON documents without starting or touching Solr.
+- **CSV Ergonomics**: Configurable `csv.quote` and `csv.skip_empty_lines` options with clearer quote-parse diagnostics across both header and data lines.
+- **Responsive Mobile/Tablet Layout & UI Polish**: Plain-CSS slide-over filter drawer below `960px` with active filter badge, `.topbar-actions` right-aligned action group, **Live · Ns** auto-refresh pause/resume pill (auto-pauses when hidden or editing YAML), non-blocking top progress bar, empty-table & 0-doc onboarding states, **Copy JSON** in Record Inspector, dismissible error banner with **Retry**, and `/` global search shortcut.
+- **Live Solr `security.json.example` Integration Test**: Boots isolated Apache Solr 9.11 on an ephemeral port verifying anonymous read-only `/query` + `/admin/luke` + core status, HTTP 401 enforcement on `/update`, `/admin/info/system`, and admin mutations, and authenticated `flow` CLI ingestion/stats/optimize/reload.
+
+### Changed & Fixed
+- Automatically forward `FACETDASH_SOLR_USER`/`FACETDASH_SOLR_PASS` to `SOLR_AUTH_TYPE=basic` in `start.sh` and `start.ps1` so starting Solr with `security.json` works seamlessly while keeping `/admin/info/system` protected.
+- Silenced SLF4J stderr warnings in `flow` CLI (`slf4j-nop`) and prevented duplicate Jackson parse errors when JSON Schema already reports type mismatches.
+- Modularized `ui/js/solr-compiler.js` into `solr-utils.js`, `solr-parser.js`, and `solr-compiler.js`, and extracted `useSolrQuery` & `useTypeahead` hooks from `app.js`.
+- Fixed YAML drawer Save/Download lifecycle (canceling OS Save Picker never mutates state; self-originated saves preserve CM6 undo/cursor/folds/status banner), Escape precedence with CM6 autocomplete, and `hierarchies.yaml` validation/CLI hint.
+- Added `< 960px` mobile Playwright E2E test, CI E2E stderr/artifact surfacing, and Playwright E2E gating in `release.yml`.
+
 ## [0.1.0-beta.1] - 2026-12-14
 
 ### Security

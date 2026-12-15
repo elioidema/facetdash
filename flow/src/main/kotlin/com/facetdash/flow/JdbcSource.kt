@@ -99,7 +99,7 @@ object JdbcSource {
                     val rowBuffer = Array(colCount) { "" }
                     val docMap = mapper.newDocMap(compiled.fieldNames.size)
 
-                    while (rs.next()) {
+                    while (!sink.isLimitReached() && rs.next()) {
                         for (c in 1..colCount) {
                             rowBuffer[c - 1] = jdbcValueToString(rs.getObject(c))
                         }

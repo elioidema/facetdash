@@ -28,6 +28,7 @@ object JsonlSource {
         var completedBytes = 0L
 
         for ((idx, file) in jsonlFiles.withIndex()) {
+            if (sink.isLimitReached()) break
             val fileSize = Files.size(file)
             val fileName = file.fileName.toString()
             sink.setStage("reading JSONL", fileName)
@@ -72,7 +73,7 @@ object JsonlSource {
         var lineNum = 0L
         while (true) {
             if (stopRequested?.get() == true) return true
-            if (maxEvents > 0 && sink.stats.indexedRows >= maxEvents) return true
+            if (sink.isLimitReached() || (maxEvents > 0 && sink.stats.indexedRows >= maxEvents)) return true
             val line = reader.readLine() ?: return false
             lineNum++
             if (line.isBlank()) continue

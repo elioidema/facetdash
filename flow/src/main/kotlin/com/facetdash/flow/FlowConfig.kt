@@ -75,7 +75,9 @@ data class CsvConfig(
     // Single CSV file path or glob pattern relative to flow/ (e.g. "sources/sales_*.csv")
     val file: String,
     val delimiter: String = ",",
+    val quote: String = "\"",
     @JsonProperty("has_header") val hasHeader: Boolean = true,
+    @JsonProperty("skip_empty_lines") val skipEmptyLines: Boolean = true,
     val charset: String = "UTF-8",
     // Optional Java transform class relative to flow/ (compiled in-memory via JDK 21 javac)
     @JsonProperty("transform_script") val transformScript: String? = null

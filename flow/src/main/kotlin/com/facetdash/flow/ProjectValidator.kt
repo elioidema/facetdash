@@ -160,8 +160,14 @@ object ProjectValidator {
                 if (files.isNotEmpty()) {
                     val firstCsv = files.first()
                     val delim = csvCfg.delimiter.firstOrNull() ?: ','
+                    val quote = csvCfg.quote.firstOrNull() ?: '"'
                     Files.newBufferedReader(firstCsv, Charset.forName(csvCfg.charset)).use { r ->
-                        val it = CsvReader.builder().fieldSeparator(delim).ofCsvRecord(r).iterator()
+                        val it = CsvReader.builder()
+                            .fieldSeparator(delim)
+                            .quoteCharacter(quote)
+                            .skipEmptyLines(csvCfg.skipEmptyLines)
+                            .ofCsvRecord(r)
+                            .iterator()
                         if (!it.hasNext()) {
                             errors.add("$fileLabel: CSV file is empty: $firstCsv")
                         } else {

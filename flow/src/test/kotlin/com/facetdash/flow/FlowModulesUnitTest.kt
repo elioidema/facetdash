@@ -518,4 +518,137 @@ class FlowModulesUnitTest {
         assertTrue(cases.first().jsonQuery.contains("num_bytes_delta"))
         assertTrue(cases.first().jsonQuery.contains("dim_wiki"))
     }
+
+    @Test
+    fun `flow run --dry-run previews mapped Solr JSON completely offline without touching Solr`(@TempDir tmp: Path) {
+        val projDir = tmp.resolve("dry_proj")
+        Files.createDirectories(projDir.resolve("data"))
+        Files.createDirectories(projDir.resolve("flow/sources"))
+        Files.createDirectories(projDir.resolve("dashboards"))
+
+        Files.writeString(
+            projDir.resolve("flow/sources/items.csv"),
+            "id;title;qty;price\n1;Widget A;2;10.5\n2;Skipped;0;5.0\n3;Widget B;4;25.0\n4;Widget C;1;9.0\n",
+            StandardCharsets.UTF_8
+        )
+        Files.writeString(
+            projDir.resolve("flow/flow.yaml"),
+            """
+            mode: replace
+            filter: "long(qty) > 0"
+            csv:
+              file: "sources/items.csv"
+              delimiter: ";"
+              quote: "'"
+              skip_empty_lines: true
+            mapping:
+              id: "${'$'}{id}"
+              txt_title: "${'$'}{title}"
+              num_total: "long(qty) * double(price)"
+            """.trimIndent() + "\n",
+            StandardCharsets.UTF_8
+        )
+
+        // Point Solr at an unreachable port; --dry-run must NOT contact Solr and must stop after --limit 2!
+        val exitCode = runCli(
+            arrayOf(
+                "run", "dry_proj",
+                "--dry-run", "--limit", "2",
+                "--projects-dir", tmp.toString(),
+                "--solr", "http://127.0.0.1:1/solr"
+            )
+        )
+        assertEquals(0, exitCode)
+
+        val runnerResult = FlowRunner(SolrHttpClient("http://127.0.0.1:1/solr"))
+            .run("dry_proj", projDir, FlowRunner.RunOptions(dryRun = true, dryRunLimit = 2))
+        assertEquals(2L, runnerResult.totalRows)
+        assertEquals(1L, runnerResult.filteredRows)
+        assertEquals(0L, runnerResult.badRows)
+    }
+
+    @Test
+    fun `CsvSource supports custom quote character, skips empty lines, and explains quote parse errors`(@TempDir tmp: Path) {
+        val goodCsv = tmp.resolve("single_quoted.csv")
+        Files.writeString(
+            goodCsv,
+            "id,title\n\n1,'Hello, World'\n\n2,'Quoted ''Inner'''\n",
+            StandardCharsets.UTF_8
+        )
+        val cfg = FlowConfig(
+            csv = CsvConfig(file = "single_quoted.csv", delimiter = ",", quote = "'", skipEmptyLines = true),
+            mapping = mapOf("id" to "\${id}", "txt_title" to "\${title}")
+        )
+        val mapper = DocumentMapper(cfg, null, HierarchyEnricher.build(tmp, emptyMap()), null)
+        val drySink = DryRunSink(mapper, limit = 10, skipBadRows = false)
+        CsvSource.stream(cfg.csv!!, listOf(goodCsv), mapper, drySink)
+        assertEquals(2, drySink.documents.size)
+        assertTrue(drySink.documents[0].contains("Hello, World"))
+        assertTrue(drySink.documents[1].contains("Quoted 'Inner'"))
+
+        val malformedCsv = tmp.resolve("bad_quotes.csv")
+        Files.writeString(malformedCsv, "id,title\n1,\"unclosed quote ${"x".repeat(200)}\n2,next\n", StandardCharsets.UTF_8)
+        val badCfg = FlowConfig(
+            csv = CsvConfig(file = "bad_quotes.csv"),
+            mapping = mapOf("id" to "\${id}", "txt_title" to "\${title}")
+        )
+        val badMapper = DocumentMapper(badCfg, null, HierarchyEnricher.build(tmp, emptyMap()), null)
+        val err = assertFailsWith<RuntimeException> {
+            CsvSource.stream(
+                badCfg.csv!!,
+                listOf(malformedCsv),
+                badMapper,
+                DryRunSink(badMapper, 10, false),
+                maxBufferSize = 64
+            )
+        }
+        assertTrue(err.message!!.contains("bad_quotes.csv") && err.message!!.contains("csv.quote"), "Unexpected msg: ${err.message}")
+    }
+
+    @Test
+    fun `CLI commands authenticate end-to-end against BasicAuth-protected Solr`(@TempDir tmp: Path) {
+        val expectedAuth = "Basic " + java.util.Base64.getEncoder().encodeToString("admin:s3cr3t".toByteArray(StandardCharsets.UTF_8))
+        val authedPaths = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/solr/") { ex ->
+            ex.requestBody.readAllBytes()
+            val auth = ex.requestHeaders.getFirst("Authorization")
+            if (auth != expectedAuth) {
+                val msg = """{"error":{"msg":"Unauthorized"}}""".toByteArray(StandardCharsets.UTF_8)
+                ex.responseHeaders.add("WWW-Authenticate", "Basic realm=\"Solr\"")
+                ex.sendResponseHeaders(401, msg.size.toLong())
+                ex.responseBody.use { it.write(msg) }
+                return@createContext
+            }
+            val pq = ex.requestURI.rawPath + (ex.requestURI.rawQuery?.let { "?$it" } ?: "")
+            authedPaths.add(pq)
+            val body = when {
+                pq.contains("action=STATUS") ->
+                    """{"responseHeader":{"status":0},"status":{"auth_proj":{"name":"auth_proj","instanceDir":"${tmp.resolve("auth_proj/data/slot_a").toString().replace("\\", "\\\\")}","index":{"numDocs":5,"maxDoc":5,"deletedDocs":0,"sizeInBytes":1024,"segmentCount":1}}}}"""
+                else -> """{"responseHeader":{"status":0}}"""
+            }.toByteArray(StandardCharsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}/solr"
+            val projDir = tmp.resolve("auth_proj")
+            initProject(projDir, "auth_proj")
+            Files.writeString(projDir.resolve("flow/sources/data.csv"), "id,title,category,value\n1,Alpha,CatA,10\n", StandardCharsets.UTF_8)
+
+            // Without credentials -> rejected (exit code 1)
+            assertEquals(1, runCli(arrayOf("stats", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl)))
+
+            // With --solr-user & --solr-pass -> stats, optimize, reload all succeed cleanly
+            assertEquals(0, runCli(arrayOf("stats", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
+            assertEquals(0, runCli(arrayOf("optimize", "auth_proj", "--segments", "2", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
+            assertEquals(0, runCli(arrayOf("reload", "auth_proj", "--projects-dir", tmp.toString(), "--solr", baseUrl, "--solr-user", "admin", "--solr-pass", "s3cr3t")))
+            assertTrue(authedPaths.any { it.contains("optimize=true") })
+            assertTrue(authedPaths.any { it.contains("action=UNLOAD") })
+            assertTrue(authedPaths.any { it.contains("action=CREATE") })
+        } finally {
+            server.stop(0)
+        }
+    }
 }

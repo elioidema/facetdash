@@ -52,7 +52,7 @@ private fun executeCli(args: Array<String>): Int {
     val positional = mutableListOf<String>()
     val options = mutableMapOf<String, String>()
 
-    val booleanFlags = setOf("stdin", "stream", "help")
+    val booleanFlags = setOf("stdin", "stream", "dry-run", "help")
     var i = 1
     while (i < args.size) {
         val a = args[i]
@@ -152,9 +152,13 @@ private fun executeCli(args: Array<String>): Int {
         }
         "run" -> {
             val project = positional.firstOrNull()
-                ?: fail("Usage: flow run <project-name> [--file <name.yaml>] [--stdin] [--stream] [--flush-ms N] [--flush-batch N] [--max-events N]")
+                ?: fail("Usage: flow run <project-name> [--file <name.yaml>] [--dry-run] [--limit N] [--stdin] [--stream] [--flush-ms N] [--flush-batch N] [--max-events N]")
+            val dryRun = options["dry-run"]?.equals("true", ignoreCase = true) == true
+            val dryRunLimit = options["limit"]?.let { raw ->
+                raw.toIntOrNull()?.takeIf { it > 0 } ?: fail("Invalid --limit value '$raw'. Must be a positive integer.")
+            } ?: 5
             val solr = openSolrClient()
-            if (!solr.isAlive()) {
+            if (!dryRun && !solr.isAlive()) {
                 fail("Cannot reach Solr at $solrUrl. Start the engine first via engine/bin/start.cmd (or start.sh).")
             }
             val runOptions = FlowRunner.RunOptions(
@@ -163,7 +167,9 @@ private fun executeCli(args: Array<String>): Int {
                 flushIntervalMsOverride = options["flush-ms"]?.toLongOrNull(),
                 flushBatchSizeOverride = options["flush-batch"]?.toIntOrNull(),
                 maxEventsOverride = options["max-events"]?.toLongOrNull(),
-                configFile = options["file"]
+                configFile = options["file"],
+                dryRun = dryRun,
+                dryRunLimit = dryRunLimit
             )
             FlowRunner(solr).run(project, projectsDir.resolve(project), runOptions)
         }
@@ -345,6 +351,8 @@ private fun printUsage() {
 
           run <project> [options]             Ingest CSV, JSONL, JDBC, command plugin, or stdin into Solr
             --file <name.yaml>                Run a specific fact flow file inside flow/ (e.g. actuals.yaml)
+            --dry-run                         Preview mapped Solr JSON documents without touching Solr
+            --limit <N>                       Max documents to print with --dry-run (default: 5)
             --stdin                           Read JSONL records from standard input (overrides source path)
             --stream                          Near-real-time micro-batch mode (softCommit + Ctrl+C flush)
             --flush-ms <N>                    Streaming flush interval in ms (default: 2000)

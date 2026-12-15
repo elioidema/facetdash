@@ -30,7 +30,9 @@ class FlowRunner(
         val flushBatchSizeOverride: Int? = null,
         val maxEventsOverride: Long? = null,
         val stdinStream: InputStream = System.`in`,
-        val configFile: String? = null
+        val configFile: String? = null,
+        val dryRun: Boolean = false,
+        val dryRunLimit: Int = 5
     )
 
     data class IngestResult(
@@ -116,6 +118,20 @@ class FlowRunner(
         val watermarkInitial = config.jdbc?.watermarkInitial ?: config.command?.watermarkInitial ?: "0"
         val activeWatermark = watermarkStore.readInitial(mode, watermarkColumn, watermarkInitial)
 
+        if (options.dryRun) {
+            return runDryRun(
+                projectName = projectName,
+                flowDir = flowDir,
+                config = config,
+                factName = factName,
+                mapper = mapper,
+                enricher = enricher,
+                useStdin = useStdin,
+                activeWatermark = activeWatermark,
+                options = options
+            )
+        }
+
         return if (isStreaming) {
             runStreaming(
                 projectName = projectName,
@@ -185,6 +201,77 @@ class FlowRunner(
             }
         }
         return mode
+    }
+
+    private fun runDryRun(
+        projectName: String,
+        flowDir: Path,
+        config: FlowConfig,
+        factName: String?,
+        mapper: DocumentMapper,
+        enricher: HierarchyEnricher,
+        useStdin: Boolean,
+        activeWatermark: String?,
+        options: RunOptions
+    ): IngestResult {
+        val limit = options.dryRunLimit.coerceAtLeast(1)
+        val factTag = if (factName != null) " [fact=$factName]" else ""
+        println("== Dry-run preview for project '$projectName'$factTag (limit: $limit doc(s), Solr untouched) ==")
+        val startNs = System.nanoTime()
+        val sink = DryRunSink(mapper, limit, config.skipBadRows)
+
+        val sourcesProcessed = when {
+            useStdin -> {
+                val cs = Charset.forName(config.jsonl?.charset ?: "UTF-8")
+                val reader = BufferedReader(InputStreamReader(options.stdinStream, cs))
+                JsonlSource.streamReader(reader, "stdin", mapper, sink, maxEvents = limit.toLong())
+                1
+            }
+            config.csv != null -> {
+                val csvFiles = CsvFileResolver.resolve(flowDir, config.csv.file)
+                CsvSource.stream(config.csv, csvFiles, mapper, sink)
+                csvFiles.size
+            }
+            config.jsonl != null -> {
+                val jsonlFiles = CsvFileResolver.resolve(flowDir, config.jsonl.file)
+                JsonlSource.streamFiles(config.jsonl, jsonlFiles, mapper, sink)
+                jsonlFiles.size
+            }
+            config.command != null -> {
+                CommandSource.stream(
+                    projectName = projectName,
+                    flowDir = flowDir,
+                    cmdCfg = config.command,
+                    activeWatermark = activeWatermark,
+                    mapper = mapper,
+                    sink = sink,
+                    maxEvents = limit.toLong()
+                )
+                1
+            }
+            else -> {
+                JdbcSource.stream(flowDir, config.jdbc!!, activeWatermark, mapper, sink)
+                1
+            }
+        }
+
+        sink.documents.forEachIndexed { idx, json ->
+            println("--- Document #${idx + 1} ---")
+            println(json)
+        }
+        enricher.reportWarnings()
+        val totalSec = (System.nanoTime() - startNs) / 1_000_000_000.0
+        println(
+            String.format(
+                Locale.US,
+                "== Dry-run complete: previewed %,d doc(s) (filtered: %,d, bad: %,d) in %.2fs ==",
+                sink.stats.indexedRows, sink.stats.filteredRows, sink.stats.badRows, totalSec
+            )
+        )
+        return IngestResult(
+            sink.stats.indexedRows, sink.stats.filteredRows, sink.stats.badRows, sourcesProcessed,
+            false, totalSec, 0.0, totalSec, sink.stats.maxWatermark
+        )
     }
 
     private fun runBatch(

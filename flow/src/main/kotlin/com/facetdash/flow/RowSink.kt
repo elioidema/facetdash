@@ -1,7 +1,11 @@
 package com.facetdash.flow
 
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.databind.ObjectMapper
+import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicLong
 
 class RowStreamStats {
@@ -59,4 +63,67 @@ interface RowSink {
     fun setStage(stage: String, detail: String = "") {}
 
     fun setByteProgress(bytesReadProvider: () -> Long, totalBytes: Long) {}
+
+    fun isLimitReached(): Boolean = false
+}
+
+/**
+ * Offline preview sink used by `flow run <project> --dry-run [--limit N]`.
+ * Evaluates all mapping expressions, filters, transforms, and hierarchies, collecting
+ * up to [limit] pretty-printed Solr JSON documents without touching Solr.
+ */
+class DryRunSink(
+    private val mapper: DocumentMapper,
+    private val limit: Int,
+    private val skipBadRows: Boolean
+) : RowSink {
+    override val stats = RowStreamStats()
+    private val jsonFactory = JsonFactory()
+    private val prettyMapper = ObjectMapper()
+    private val captured = mutableListOf<String>()
+
+    val documents: List<String> get() = captured
+
+    override fun isLimitReached(): Boolean = stats.indexedRows >= limit
+
+    override fun emit(
+        sourceLabel: String,
+        rowBuffer: Array<String>,
+        mapping: CompiledMapping,
+        docMap: LinkedHashMap<String, Any?>?,
+        watermarkValue: String?
+    ) {
+        if (isLimitReached()) return
+        val baos = ByteArrayOutputStream(512)
+        try {
+            jsonFactory.createGenerator(baos).use { gen ->
+                val outcome = mapper.writeRow(gen, mapping, rowBuffer, docMap)
+                if (outcome == MapOutcome.FILTERED) {
+                    stats.filteredRows++
+                    return
+                }
+            }
+            val rawJson = baos.toString(StandardCharsets.UTF_8)
+            val pretty = prettyMapper.writerWithDefaultPrettyPrinter()
+                .writeValueAsString(prettyMapper.readTree(rawJson))
+            captured.add(pretty)
+            stats.indexedRows++
+            if (watermarkValue != null) {
+                stats.maxWatermark = WatermarkStore.pickMax(stats.maxWatermark, watermarkValue)
+            }
+        } catch (ex: Exception) {
+            recordBadRow(sourceLabel, ex.message, ex)
+        }
+    }
+
+    override fun recordBadRow(sourceLabel: String, message: String?, cause: Throwable) {
+        if (skipBadRows) {
+            stats.badRows++
+            if (stats.badRows <= 10L) {
+                System.err.println("   [WARN] Skipped bad row #${stats.badRows} in $sourceLabel: ${message ?: cause.javaClass.simpleName}")
+            }
+        } else {
+            throw RuntimeException("Failed mapping row at $sourceLabel: ${message ?: cause.javaClass.simpleName}", cause)
+        }
+    }
 }

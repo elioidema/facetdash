@@ -55,14 +55,17 @@ object CsvSource {
         csvCfg: CsvConfig,
         csvFiles: List<Path>,
         mapper: DocumentMapper,
-        sink: RowSink
+        sink: RowSink,
+        maxBufferSize: Int? = null
     ) {
         val delimiter = csvCfg.delimiter.firstOrNull() ?: ','
+        val quoteChar = csvCfg.quote.firstOrNull() ?: '"'
         val charset = Charset.forName(csvCfg.charset)
         val totalBytesAll = csvFiles.sumOf { Files.size(it) }
         var completedBytes = 0L
 
         for ((fileIdx, csvPath) in csvFiles.withIndex()) {
+            if (sink.isLimitReached()) break
             val fileSize = Files.size(csvPath)
             val fileName = csvPath.fileName.toString()
             sink.setStage("reading CSV", fileName)
@@ -72,9 +75,12 @@ object CsvSource {
             sink.setByteProgress({ baseBytes + countingStream.bytesRead }, totalBytesAll)
 
             BufferedReader(InputStreamReader(countingStream, charset), 65_536).use { reader ->
-                val csvReader = CsvReader.builder()
+                val csvBuilder = CsvReader.builder()
                     .fieldSeparator(delimiter)
-                    .ofCsvRecord(reader)
+                    .quoteCharacter(quoteChar)
+                    .skipEmptyLines(csvCfg.skipEmptyLines)
+                if (maxBufferSize != null) csvBuilder.maxBufferSize(maxBufferSize)
+                val csvReader = csvBuilder.ofCsvRecord(reader)
 
                 val iterator = csvReader.iterator()
                 if (!iterator.hasNext()) {
@@ -130,7 +136,7 @@ object CsvSource {
 
                 try {
                     firstDataRecord?.let { feed(it, stripBomOnFirst = true) }
-                    while (iterator.hasNext()) {
+                    while (!sink.isLimitReached() && iterator.hasNext()) {
                         feed(iterator.next())
                     }
                 } catch (ex: Exception) {
@@ -138,7 +144,15 @@ object CsvSource {
                     if (msg.contains("Indexing failed") || msg.contains("Failed mapping row at")) {
                         throw ex
                     }
-                    throw RuntimeException("CSV parse error in $fileName near line $lastLine: $msg", ex)
+                    val quoteHint = if (
+                        msg.contains("quote", ignoreCase = true) ||
+                        msg.contains("EOF", ignoreCase = true) ||
+                        msg.contains("buffer", ignoreCase = true) ||
+                        ex.javaClass.simpleName.contains("CsvParse")
+                    ) {
+                        " (Check csv.quote='$quoteChar', csv.delimiter='$delimiter', or unescaped quotes in the file.)"
+                    } else ""
+                    throw RuntimeException("CSV parse error in $fileName near line $lastLine: $msg$quoteHint", ex)
                 }
             }
             completedBytes += fileSize

@@ -97,7 +97,7 @@ export default {
   "table.showingRange": "{from}–{to} van {total} weergegeven",
   "table.emptyTitle": "Geen overeenkomende records",
   "table.emptyFiltered": "Geen enkel record voldoet aan uw huidige zoekopdracht of filters.",
-  "table.emptyProject": "Dit project bevat momenteel 0 geïndexeerde documenten. Start het inladen via:",
+  "table.emptyProject": "Dit project bevat momenteel 0 geïndexeerde documenten. Start het inladen via: {cmd}",
   "table.previous": "Vorige",
   "table.next": "Volgende",
   "inspector.title": "Recordinspectie — {id}",

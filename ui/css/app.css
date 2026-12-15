@@ -857,8 +857,6 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-.loading-dim { opacity: 0.6; pointer-events: none; transition: opacity 0.12s; }
-
 /* Facet Sort & Show More */
 .facet-sort-btn {
   display: inline-flex;

@@ -97,7 +97,7 @@ export default {
   "table.showingRange": "Showing {from}–{to} of {total}",
   "table.emptyTitle": "No matching records",
   "table.emptyFiltered": "No records match your current search or facet refinements.",
-  "table.emptyProject": "This project currently has 0 indexed documents. Run ingestion via:",
+  "table.emptyProject": "This project currently has 0 indexed documents. Run ingestion via: {cmd}",
   "table.previous": "Previous",
   "table.next": "Next",
   "inspector.title": "Record Inspector — {id}",

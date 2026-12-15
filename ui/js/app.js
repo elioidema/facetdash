@@ -256,12 +256,16 @@ function App() {
         setPresetNotice("");
         writeUrlState(project, dashFile, init, true);
         const yamlParam = initialYamlParam.current;
-        initialYamlParam.current = null;
         if (yamlParam === "dashboard") {
+          initialYamlParam.current = null;
           setEditorTarget({ mode: "dashboard", title: `Full Dashboard (${dashFile})` });
-        } else if (yamlParam === "flow" && engineConfig?.expose_flow_yaml === true) {
-          setEditorTarget({ mode: "flow", title: "Dataset Mapping (flow.yaml)" });
+        } else if (yamlParam === "flow") {
+          if (engineConfig?.expose_flow_yaml === true) {
+            initialYamlParam.current = null;
+            setEditorTarget({ mode: "flow", fileName: "flow.yaml", title: "Dataset Mapping (flow.yaml)" });
+          }
         } else if (yamlParam && yamlParam.includes(":")) {
+          initialYamlParam.current = null;
           const [sec, idxStr] = yamlParam.split(":");
           const idx = parseInt(idxStr, 10);
           const item = spec?.[sec]?.[idx];
@@ -270,12 +274,22 @@ function App() {
             const label = kind.charAt(0).toUpperCase() + kind.slice(1);
             setEditorTarget({ mode: "component", section: sec, index: idx, title: `${label}: ${item.title || item.label || item.field}` });
           }
+        } else {
+          initialYamlParam.current = null;
         }
       })
       .catch((e) => { if (!cancelled) setError(e.message); });
 
     return () => { cancelled = true; };
   }, [project, dashFile, dashboards]);
+
+  // 3a. Deferred ?yaml=flow deep-link once engineConfig finishes loading
+  useEffect(() => {
+    if (initialYamlParam.current === "flow" && dashboard && engineConfig?.expose_flow_yaml === true) {
+      initialYamlParam.current = null;
+      setEditorTarget({ mode: "flow", fileName: "flow.yaml", title: "Dataset Mapping (flow.yaml)" });
+    }
+  }, [dashboard, engineConfig?.expose_flow_yaml]);
 
   // 3b. Support browser Back / Forward navigation (guarding unsaved YAML changes)
   useEffect(() => {
@@ -353,7 +367,7 @@ function App() {
         setSidebarOpen(false);
         return;
       }
-      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || editorTarget || selectedDoc) return;
       const el = e.target;
       const tag = el?.tagName;
       if (
@@ -373,7 +387,7 @@ function App() {
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, editorTarget, selectedDoc]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -560,6 +574,8 @@ function App() {
     setActivePresetId(null);
     setSearchDraft("");
     setFacetSearchDraft({});
+    setCustomRanges({});
+    setInvalidRanges({});
     dispatchNav({ type: "CLEAR_ALL", dashboard });
   };
 
@@ -606,7 +622,7 @@ function App() {
         editorTarget=${editorTarget}
         toolsMenuRef=${toolsMenuRef}
         autoRefreshSec=${autoRefreshSec}
-        autoRefreshPaused=${autoRefreshPaused}
+        autoRefreshPaused=${autoRefreshPaused || Boolean(editorTarget)}
         activeFilterCount=${activeFilterCount}
         onToggleSidebar=${() => setSidebarOpen((v) => !v)}
         onSelectProject=${selectProject}

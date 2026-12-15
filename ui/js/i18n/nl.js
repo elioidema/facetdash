@@ -1,6 +1,7 @@
 export default {
   // Topbar & navigation
   "topbar.projectTitle": "Project",
+  "topbar.noProjects": "Nog geen datasets",
   "topbar.dashboardTitle": "Dashboard",
   "topbar.docsCount": "{n} docs",
   "topbar.searchPlaceholder": "Zoeken...",
@@ -98,6 +99,9 @@ export default {
   "table.emptyTitle": "Geen overeenkomende records",
   "table.emptyFiltered": "Geen enkel record voldoet aan uw huidige zoekopdracht of filters.",
   "table.emptyProject": "Dit project bevat momenteel 0 geïndexeerde documenten. Start het inladen via: {cmd}",
+  "empty.noCoresTitle": "Nog geen datasets geladen",
+  "empty.noCoresSubtitle": "FacetDash draait en is klaar voor gebruik. Genereer en laad een voorbeelddataset (of maak uw eigen project) vanuit de terminal:",
+  "empty.checkAgain": "Opnieuw controleren",
   "table.previous": "Vorige",
   "table.next": "Volgende",
   "inspector.title": "Recordinspectie — {id}",

@@ -53,6 +53,7 @@ function App() {
   const [engineConfig, setEngineConfig] = useState({});
   const [userLang, setUserLang] = useState(() => readStoredLanguage());
   const [projects, setProjects] = useState([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [project, setProject] = useState("");
   const [dashboards, setDashboards] = useState([]);
   const [dashFile, setDashFile] = useState("");
@@ -101,18 +102,31 @@ function App() {
   } = useTypeahead({ project, dashboard, schemaFieldsRef });
 
   // 1. Load engine defaults & discover projects from Solr cores on startup (honoring ?p= from URL)
-  useEffect(() => {
-    loadEngineConfig().then(setEngineConfig);
-    listProjects()
+  const reloadProjects = useCallback(() => {
+    setError(null);
+    return listProjects()
       .then((list) => {
         setProjects(list);
-        const requested = initialUrl.current.project;
-        const match = list.find((p) => p.name === requested);
-        if (match) setProject(match.name);
-        else if (list.length > 0) setProject(list[0].name);
+        setProjectsLoaded(true);
+        if (list.length > 0) {
+          setProject((cur) => {
+            if (cur && list.some((p) => p.name === cur)) return cur;
+            const requested = initialUrl.current.project;
+            const match = list.find((p) => p.name === requested);
+            return match ? match.name : list[0].name;
+          });
+        }
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        setProjectsLoaded(true);
+        setError(e.message);
+      });
   }, []);
+
+  useEffect(() => {
+    loadEngineConfig().then(setEngineConfig);
+    reloadProjects();
+  }, [reloadProjects]);
 
   const lang = useMemo(
     () => resolveLanguage(dashboard, engineConfig, userLang),
@@ -596,7 +610,17 @@ function App() {
   const pageSize = dashboard?.records_table?.page_size || 25;
   const totalPages = result ? Math.max(1, Math.ceil(result.numFound / pageSize)) : 1;
   const isWindows = typeof navigator !== "undefined" && /win/i.test(navigator.userAgent || "");
-  const flowIngestCmd = isWindows ? `engine\\bin\\flow.cmd run ${project}` : `./engine/bin/flow.sh run ${project}`;
+  const flowBin = isWindows ? ".\\engine\\bin\\flow.cmd" : "./engine/bin/flow.sh";
+  const flowIngestCmd = `${flowBin} run ${project || "demo_retail"}`;
+  const quickStartCmds = `${flowBin} generate demo_retail --rows 50000\n${flowBin} run demo_retail`;
+
+  const handleRefresh = () => {
+    if (!project) {
+      reloadProjects();
+    } else {
+      setRefreshTick((n) => n + 1);
+    }
+  };
 
   return html`
     <div>
@@ -627,7 +651,7 @@ function App() {
         onToggleSidebar=${() => setSidebarOpen((v) => !v)}
         onSelectProject=${selectProject}
         onSelectDashboard=${selectDashboard}
-        onRefresh=${() => setRefreshTick((n) => n + 1)}
+        onRefresh=${handleRefresh}
         onToggleAutoRefreshPause=${() => setAutoRefreshPaused((v) => !v)}
         loading=${loading}
         onSearchInput=${handleSearchInput}
@@ -708,8 +732,19 @@ function App() {
             <div class="error-banner" role="alert">
               <span>${error}</span>
               <div class="error-banner-actions">
-                <button type="button" class="btn" onClick=${() => setRefreshTick((n) => n + 1)}>${t("error.retry")}</button>
+                <button type="button" class="btn" onClick=${handleRefresh}>${t("error.retry")}</button>
                 <button type="button" class="btn" onClick=${() => setError(null)}>${t("error.dismiss")}</button>
+              </div>
+            </div>
+          `}
+
+          ${projectsLoaded && projects.length === 0 && !error && html`
+            <div class="empty-project-card empty-workspace-card">
+              <strong>${t("empty.noCoresTitle")}</strong>
+              <p class="empty-project-desc">${t("empty.noCoresSubtitle")}</p>
+              <pre class="empty-project-cmd"><code>${quickStartCmds}</code></pre>
+              <div>
+                <button type="button" class="btn btn-primary" onClick=${reloadProjects}>${t("empty.checkAgain")}</button>
               </div>
             </div>
           `}

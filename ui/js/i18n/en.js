@@ -1,6 +1,7 @@
 export default {
   // Topbar & navigation
   "topbar.projectTitle": "User Project",
+  "topbar.noProjects": "No datasets yet",
   "topbar.dashboardTitle": "Dashboard Definition",
   "topbar.docsCount": "{n} docs",
   "topbar.searchPlaceholder": "Search...",
@@ -98,6 +99,9 @@ export default {
   "table.emptyTitle": "No matching records",
   "table.emptyFiltered": "No records match your current search or facet refinements.",
   "table.emptyProject": "This project currently has 0 indexed documents. Run ingestion via: {cmd}",
+  "empty.noCoresTitle": "No datasets loaded yet",
+  "empty.noCoresSubtitle": "FacetDash is running and ready. Generate and ingest a sample dataset (or initialize your own project) from your terminal:",
+  "empty.checkAgain": "Check for datasets",
   "table.previous": "Previous",
   "table.next": "Next",
   "inspector.title": "Record Inspector — {id}",

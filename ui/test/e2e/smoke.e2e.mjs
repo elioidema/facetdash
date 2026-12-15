@@ -365,3 +365,43 @@ test("responsive mobile/tablet viewport (< 960px) renders collapsible filter dra
     await page.setViewportSize({ width: 1440, height: 900 });
   }
 });
+
+test("0-cores empty workspace shows friendly onboarding card, disabled dataset dropdown, and persistent topbar menu", async () => {
+  pageErrors = [];
+  httpFailures = [];
+
+  await page.route("**/solr/admin/cores*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ responseHeader: { status: 0 }, status: {} }),
+    })
+  );
+  try {
+    await page.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".empty-workspace-card", { timeout: 10000 });
+
+    // No error banner in 0-cores state
+    assert.equal(await page.locator(".error-banner").count(), 0, "0-cores state must not show an error banner");
+
+    // Project dropdown is disabled with placeholder option
+    const projectSelect = page.locator(".topbar select").first();
+    assert.equal(await projectSelect.isDisabled(), true, "Project dropdown must be disabled when 0 cores exist");
+    const optText = (await projectSelect.locator("option").first().textContent())?.trim();
+    assert.match(optText || "", /No datasets yet/i);
+
+    // Topbar tools menu is visible and opens with Language + Solr Console
+    await page.locator(".icon-menu-btn").click();
+    await page.waitForSelector(".topbar-menu", { timeout: 5000 });
+    assert.ok((await page.locator(".topbar-menu .topbar-menu-link", { hasText: /Solr Admin Console/i }).count()) === 1);
+    await page.keyboard.press("Escape");
+
+    // Onboarding card shows copyable quickstart commands
+    const cmdText = (await page.locator(".empty-workspace-card .empty-project-cmd").textContent()) || "";
+    assert.ok(cmdText.includes("generate demo_retail") && cmdText.includes("run demo_retail"), `Expected quickstart commands, got: ${cmdText}`);
+
+    assertNoRuntimeErrors("0-cores empty workspace state");
+  } finally {
+    await page.unroute("**/solr/admin/cores*");
+  }
+});

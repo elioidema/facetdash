@@ -5,6 +5,7 @@ on:
     branches: ["master", "main"]
     paths:
       - "site/**"
+      - "ui/schemas/*.schema.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -27,6 +28,10 @@ jobs:
         uses: actions/configure-pages@v6
         with:
           enablement: true
+      - name: Stage canonical JSON Schemas for https://facetda.sh/schemas/
+        run: |
+          mkdir -p site/schemas
+          cp ui/schemas/*.schema.json site/schemas/
       - name: Upload site/ artifact
         uses: actions/upload-pages-artifact@v5
         with:

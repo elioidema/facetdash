@@ -319,3 +319,41 @@ test("demo_jdbc_store rollup toggle works cleanly when core is loaded", async ()
 
   assertNoRuntimeErrors("demo_jdbc_store rollup toggle");
 });
+
+test("responsive mobile/tablet viewport (< 960px) renders collapsible filter drawer and keeps topbar menu inside viewport", async () => {
+  pageErrors = [];
+  httpFailures = [];
+
+  await page.setViewportSize({ width: 800, height: 900 });
+  try {
+    await page.goto(`${BASE_URL}/?p=demo_retail`, { waitUntil: "domcontentloaded" });
+    await waitForDashboardReady();
+
+    // Mobile filters button is visible and opens slide-over sidebar drawer
+    const filtersBtn = page.locator(".mobile-filters-btn");
+    await filtersBtn.waitFor({ state: "visible", timeout: 5000 });
+    await filtersBtn.click();
+    await page.waitForSelector(".sidebar.sidebar-open", { timeout: 5000 });
+
+    const sidebarBox = await page.locator(".sidebar.sidebar-open").boundingBox();
+    assert.ok(sidebarBox && sidebarBox.x >= -2 && sidebarBox.width > 200, `Expected open sidebar on screen, got: ${JSON.stringify(sidebarBox)}`);
+
+    // Close sidebar via mobile header Close button
+    await page.locator(".sidebar-mobile-header button").click();
+    await page.waitForFunction(() => !document.querySelector(".sidebar.sidebar-open"), null, { timeout: 5000 });
+
+    // Topbar tools menu stays fully inside the 800px viewport
+    await page.locator(".icon-menu-btn").click();
+    await page.waitForSelector(".topbar-menu", { timeout: 5000 });
+    const menuBox = await page.locator(".topbar-menu").boundingBox();
+    assert.ok(
+      menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 802,
+      `Expected .topbar-menu within 800px viewport, got: ${JSON.stringify(menuBox)}`
+    );
+    await page.keyboard.press("Escape");
+
+    assertNoRuntimeErrors("responsive <960px mobile/tablet layout");
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+});

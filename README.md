@@ -258,7 +258,9 @@ filter: "long(qty) > 0"
 csv:
   file: "sources/*.csv"       # single path or glob relative to flow/
   delimiter: ","
+  quote: "\""                 # optional quote character (default: '"')
   has_header: true
+  skip_empty_lines: true      # optional (default: true)
   charset: "UTF-8"
 mapping:
   id: "${order_id}"
@@ -427,6 +429,8 @@ Invoke via `./engine/bin/flow.sh` (Linux/macOS) or `.\engine\bin\flow.cmd` (Wind
 
 **`flow run` flags:**
 - `--file <name.yaml>`: Run a single flow file inside `flow/` (e.g. `--file budget.yaml` with `mode: replace_fact`).
+- `--dry-run`: Preview mapped Solr JSON documents offline without starting or touching Solr (evaluates `mapping`, `filter`, `hierarchies`, and `transform_script`).
+- `--limit <N>`: Maximum number of documents to print with `--dry-run` *(default: `5`)*.
 - `--stdin`: Read JSONL records from standard input (reuses the project's `mapping:`, `filter:`, and `transform_script:`).
 - `--stream`: Near-real-time micro-batching (`softCommit=true` per flush, final hard commit on EOF/`Ctrl+C`; overrides `mode: swap` to `upsert`).
 - `--flush-ms <N>`: Streaming flush interval in milliseconds *(default: `2000`)*.
@@ -457,6 +461,11 @@ Invoke via `./engine/bin/flow.sh` (Linux/macOS) or `.\engine\bin\flow.cmd` (Wind
 - **Row filter (`filter:`)**: Boolean predicates with `&&`, `||`, parentheses, and comparisons `==`, `!=`, `>`, `>=`, `<`, `<=` (e.g. `filter: "long(qty) > 0 && ${status} != 'CANCELLED'"`).
 - **Environment & path variables**: `${env:VAR}` or `${env:VAR:-default}` in `jdbc.url`, `jdbc.user`, `jdbc.password`, `command.exec`, and `command.env`; `${flow_dir}` in `jdbc.url` expands to the project's normalized `flow/` directory for portable embedded databases (e.g. H2). JDBC credentials in URLs are redacted in logs and error output.
 - **Optional JVM transform hook**: Set `transform_script: "MyTransform.java"` (under `csv:`, `jsonl:`, `jdbc:`, or `command:`) implementing `com.facetdash.flow.RowTransform`. Compiled in-memory by the host JDK 21 `javac` with zero extra dependencies.
+- **Canonical Draft-07 JSON Schemas (CLI, Browser & IDE)**: `ui/schemas/dashboard.schema.json` and `ui/schemas/flow.schema.json` power both `flow validate` and live red/amber squiggles in the browser's CodeMirror 6 YAML drawer. For VS Code / IntelliJ autocomplete and validation, add a top-line hint (`flow init` adds these automatically):
+  ```yaml
+  # yaml-language-server: $schema=https://facetda.sh/schemas/dashboard.schema.json
+  # yaml-language-server: $schema=https://facetda.sh/schemas/flow.schema.json
+  ```
 
 </details>
 

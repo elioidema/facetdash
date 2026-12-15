@@ -49,6 +49,15 @@ jobs:
             sleep 1
           done
           ./gradlew :flow:test -PreleaseVersion="${TAG#v}"
+          ./build/dist/facetdash/engine/bin/flow.sh generate demo_retail --rows 300
+          ./build/dist/facetdash/engine/bin/flow.sh run demo_retail
+          ./build/dist/facetdash/engine/bin/flow.sh generate demo_finance --industry finance --rows 300
+          ./build/dist/facetdash/engine/bin/flow.sh run demo_finance
+          ./build/dist/facetdash/engine/bin/flow.sh generate demo_helpdesk --industry helpdesk --language nl --rows 300
+          ./build/dist/facetdash/engine/bin/flow.sh run demo_helpdesk
+          npm install --no-save --prefix /tmp/pw playwright
+          /tmp/pw/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/pw/node_modules node --test --test-reporter=spec ui/test/e2e/smoke.e2e.mjs
           ./build/dist/facetdash/engine/bin/stop.sh || true
           trap - EXIT
           ./gradlew distZip -PreleaseVersion="${TAG#v}"

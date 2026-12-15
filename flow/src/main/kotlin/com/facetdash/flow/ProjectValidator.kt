@@ -3,6 +3,10 @@ package com.facetdash.flow
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory
+import com.networknt.schema.JsonSchema
+import com.networknt.schema.JsonSchemaFactory
+import com.networknt.schema.SpecVersion
+import com.networknt.schema.ValidationMessage
 import de.siegmar.fastcsv.reader.CsvReader
 import java.nio.charset.Charset
 import java.nio.file.Files
@@ -21,17 +25,18 @@ data class ValidationReport(
 object ProjectValidator {
     private val yamlMapper = ObjectMapper(YAMLFactory())
     private val jsonMapper = ObjectMapper()
+    private val schemaFactory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7)
 
-    private val VALID_MODES = setOf("replace", "replace_fact", "swap", "upsert")
-    private val VALID_FORMATS = setOf("currency", "currency_full", "integer", "number", "percent", "date", "datetime")
-    private val VALID_FACET_TYPES = setOf("terms", "hierarchy", "range", "date_range")
-    private val VALID_CHART_FACET_TYPES = setOf("terms", "date_range", "range")
-    private val VALID_CHART_TYPES = setOf("line", "bar", "horizontal_bar", "pie", "donut", "stacked_bar", "stacked_area", "newline")
-    private val VALID_MULTI_SELECT = setOf("OR", "AND")
-    private val VALID_FACET_SORTS = setOf("metric_desc", "count_desc")
+    private val dashboardSchema: JsonSchema by lazy { loadSchema("/schemas/dashboard.schema.json") }
+    private val flowSchema: JsonSchema by lazy { loadSchema("/schemas/flow.schema.json") }
+
     private val VALID_LANGUAGES = setOf("en", "nl")
-    private val ISO_CURRENCY_RE = Regex("^[A-Za-z]{3}$")
-    private val SOLR_DATE_GAP_RE = Regex("^\\+?\\d+\\s*(YEAR|YEARS|MONTH|MONTHS|WEEK|WEEKS|DAY|DAYS|HOUR|HOURS|MINUTE|MINUTES)$", RegexOption.IGNORE_CASE)
+
+    private fun loadSchema(resourcePath: String): JsonSchema {
+        val stream = ProjectValidator::class.java.getResourceAsStream(resourcePath)
+            ?: error("Missing bundled JSON schema resource: $resourcePath")
+        return stream.use { schemaFactory.getSchema(it) }
+    }
 
     fun validate(projectName: String, projectDir: Path, explicitFile: String? = null): ValidationReport {
         val errors = mutableListOf<String>()
@@ -106,21 +111,27 @@ object ProjectValidator {
         val fileLabel = flowYaml.fileName.toString()
         var filesMatched = 0
         try {
+            val rawNode = yamlMapper.readTree(flowYaml.toFile())
+            if (rawNode == null || !rawNode.isObject) {
+                errors.add("$fileLabel: flow root must be a YAML object.")
+                return 0
+            }
+
+            // 1. Structural validation via shared Draft-07 flow.schema.json
+            val sourceKeysPresent = listOf("csv", "jsonl", "jdbc", "command").count { rawNode.hasNonNull(it) }
+            if (sourceKeysPresent != 1) {
+                errors.add("$fileLabel: must specify exactly one source block: 'csv:', 'jsonl:', 'jdbc:', or 'command:'.")
+            }
+            val schemaMessages = flowSchema.validate(rawNode)
+            for (msg in filterSchemaMessages(schemaMessages, suppressRootOneOf = sourceKeysPresent != 1)) {
+                errors.add("$fileLabel: ${formatSchemaMessage(msg)}")
+            }
+
+            // 2. Semantic validation (requires typed FlowConfig + project filesystem context)
             val cfg = FlowConfigLoader.load(flowYaml)
             val factName = FlowConfigLoader.effectiveFactName(flowYaml, cfg)
-            if (cfg.mode.lowercase() !in VALID_MODES) {
-                errors.add("$fileLabel: invalid flow mode '${cfg.mode}'. Expected: replace, replace_fact, swap, or upsert.")
-            }
             if (cfg.mode.equals("replace_fact", ignoreCase = true) && factName == null) {
                 errors.add("$fileLabel: 'mode: replace_fact' requires 'fact: <name>' (or a named fact file).")
-            }
-            if (cfg.mapping.isEmpty()) {
-                errors.add("$fileLabel: 'mapping' must define at least one field (including 'id').")
-            } else if (!cfg.mapping.containsKey("id")) {
-                errors.add("$fileLabel: 'mapping' is missing required unique key field 'id'.")
-            }
-            if (cfg.activeSourceCount() != 1) {
-                errors.add("$fileLabel: must specify exactly one source block: 'csv:', 'jsonl:', 'jdbc:', or 'command:'.")
             }
             if (cfg.stream?.enabled == true && cfg.mode.lowercase() in setOf("swap", "replace_fact")) {
                 errors.add("$fileLabel: cannot combine 'stream.enabled: true' with 'mode: ${cfg.mode}'. Use 'mode: upsert' for streaming.")
@@ -157,7 +168,9 @@ object ProjectValidator {
                             val headerRec = it.next()
                             val headerIdx = HashMap<String, Int>()
                             for (i in 0 until headerRec.fieldCount) {
-                                val key = if (csvCfg.hasHeader) headerRec.getField(i).trim() else i.toString()
+                                val raw = headerRec.getField(i)
+                                val cleaned = if (i == 0 && raw.startsWith("\uFEFF")) raw.substring(1) else raw
+                                val key = if (csvCfg.hasHeader) cleaned.trim() else i.toString()
                                 headerIdx[key] = i
                             }
                             validateExpressionsWithHeader(fileLabel, cfg, headerIdx, errors)
@@ -194,14 +207,7 @@ object ProjectValidator {
                 }
             }
 
-            // Validate external command plugin source if configured (does not execute it)
-            cfg.command?.let { cmdCfg ->
-                if (cmdCfg.exec.isEmpty() || cmdCfg.exec.first().isBlank()) {
-                    errors.add("$fileLabel: command.exec must be a non-empty list of [executable, ...args].")
-                }
-            }
-
-            // Validate JDBC source if configured
+            // Validate JDBC source semantic requirements (env interpolation & driver_jar path)
             cfg.jdbc?.let { jdbcCfg ->
                 val resolvedUrl = EnvInterpolator.resolve(jdbcCfg.url)?.trim()
                 if (resolvedUrl.isNullOrEmpty()) {
@@ -277,254 +283,66 @@ object ProjectValidator {
                 return
             }
 
-            if (!hasNonBlankText(node, "id")) errors.add("$label: missing required 'id' field.")
-            val titleNode = node.path("title")
-            if (titleNode.isMissingNode || titleNode.isNull || (titleNode.isTextual && titleNode.asText().isBlank())) {
-                errors.add("$label: missing required 'title' field.")
+            // 1. Structural validation via shared Draft-07 dashboard.schema.json
+            val schemaMessages = dashboardSchema.validate(node)
+            for (msg in filterSchemaMessages(schemaMessages, suppressRootOneOf = false)) {
+                errors.add("$label: ${formatSchemaMessage(msg)}")
             }
 
-            // Top-level currency & language checks
-            if (node.hasNonNull("currency")) {
-                val cur = node.path("currency").asText().trim()
-                if (!ISO_CURRENCY_RE.matches(cur)) {
-                    errors.add("$label: invalid currency '$cur' (expected 3-letter ISO-4217 code like EUR or USD).")
-                }
-            }
+            // 2. Semantic checks that JSON Schema cannot express
             if (node.hasNonNull("language")) {
                 val lang = node.path("language").asText().trim().lowercase()
-                if (lang !in VALID_LANGUAGES) {
+                if (lang.isNotEmpty() && lang !in VALID_LANGUAGES) {
                     warnings.add("$label: language '$lang' is not in built-in UI locales ($VALID_LANGUAGES); UI will fall back to English.")
                 }
             }
 
-            validateKpis(label, node, errors)
-            validateFacets(label, node, errors)
-            validateCharts(label, node, errors)
-            validatePivots(label, node, errors)
-            validateRecordsTable(label, node, errors, warnings)
+            checkDuplicateIds(label, node.path("kpis"), "KPI", errors)
+            checkDuplicateIds(label, node.path("charts"), "chart", errors, skipType = "newline")
+            checkDuplicateIds(label, node.path("pivots"), "pivot", errors)
+
+            val rt = node.path("records_table")
+            if (rt.isObject && rt.hasNonNull("default_sort")) {
+                val sortField = rt.path("default_sort").asText("").trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                if (sortField == "_text_" || sortField.startsWith("txt_")) {
+                    warnings.add("$label: records_table.default_sort references tokenized text field '$sortField', which Solr cannot sort on.")
+                }
+            }
         } catch (e: Exception) {
             errors.add("$label: invalid syntax — ${e.message}")
         }
     }
 
-    private fun validateKpis(label: String, root: JsonNode, errors: MutableList<String>) {
-        if (!root.has("kpis") || root.path("kpis").isNull) return
-        val kpis = root.path("kpis")
-        if (!kpis.isArray) {
-            errors.add("$label: 'kpis' must be a list.")
-            return
-        }
-        val seenIds = HashSet<String>()
-        kpis.forEachIndexed { idx, k ->
-            val id = k.path("id").asText("").trim()
-            if (id.isEmpty()) {
-                errors.add("$label: kpis[$idx] missing required 'id'.")
-            } else if (!seenIds.add(id)) {
-                errors.add("$label: duplicate KPI id '$id'.")
-            }
-            if (!hasNonBlankText(k, "expr") && !hasNonBlankText(k, "derived")) {
-                errors.add("$label: kpis[$idx] ('$id') must define 'expr' or 'derived'.")
-            }
-            validateOptionalFormat(label, "kpis[$idx]", k, "format", errors)
-        }
-    }
-
-    private fun validateFacets(label: String, root: JsonNode, errors: MutableList<String>) {
-        if (!root.has("facets") || root.path("facets").isNull) return
-        val facets = root.path("facets")
-        if (!facets.isArray) {
-            errors.add("$label: 'facets' must be a list.")
-            return
-        }
-        facets.forEachIndexed { idx, f ->
-            if (!hasNonBlankText(f, "field")) {
-                errors.add("$label: facet entry missing 'field' (index $idx).")
-            }
-            val type = f.path("type").asText("terms").trim()
-            if (f.hasNonNull("type") && type !in VALID_FACET_TYPES) {
-                errors.add("$label: facet[$idx] invalid type '$type'. Expected one of: ${VALID_FACET_TYPES.joinToString(", ")}.")
-            }
-            if (f.hasNonNull("multi_select")) {
-                val ms = f.path("multi_select").asText("").trim().uppercase()
-                if (ms !in VALID_MULTI_SELECT) {
-                    errors.add("$label: facet[$idx] invalid multi_select '$ms'. Expected OR or AND.")
-                }
-            }
-            if (f.hasNonNull("sort_by")) {
-                val sb = f.path("sort_by").asText("").trim()
-                if (sb !in VALID_FACET_SORTS) {
-                    errors.add("$label: facet[$idx] invalid sort_by '$sb'. Expected metric_desc or count_desc.")
-                }
-            }
-            validateOptionalFormat(label, "facet[$idx]", f, "metric_format", errors)
-            validateOptionalFormat(label, "facet[$idx]", f, "format", errors)
-            if (type == "date_range" && f.hasNonNull("gap")) {
-                val gap = f.path("gap").asText("").trim()
-                if (!SOLR_DATE_GAP_RE.matches(gap)) {
-                    errors.add("$label: facet[$idx] invalid date_range gap '$gap' (e.g. +1DAY, +1MONTH, +6MONTHS).")
-                }
-            }
-        }
-    }
-
-    private fun validateCharts(label: String, root: JsonNode, errors: MutableList<String>) {
-        if (!root.has("charts") || root.path("charts").isNull) return
-        val charts = root.path("charts")
-        if (!charts.isArray) {
-            errors.add("$label: 'charts' must be a list.")
-            return
-        }
-        val seenIds = HashSet<String>()
-        charts.forEachIndexed { idx, ch ->
-            val chType = ch.path("type").asText("bar").trim()
-            if (ch.hasNonNull("type") && chType !in VALID_CHART_TYPES) {
-                errors.add("$label: charts[$idx] invalid type '$chType'. Expected one of: ${VALID_CHART_TYPES.joinToString(", ")}.")
-                return@forEachIndexed
-            }
-            if (chType == "newline") return@forEachIndexed
-
-            val id = ch.path("id").asText("").trim()
-            if (id.isEmpty()) {
-                errors.add("$label: charts[$idx] missing required 'id'.")
-            } else if (!seenIds.add(id)) {
-                errors.add("$label: duplicate chart id '$id'.")
-            }
-
-            val facet = ch.path("facet")
-            if (!facet.isObject || !hasNonBlankText(facet, "field")) {
-                errors.add("$label: charts[$idx] ('$id') missing 'facet.field'.")
-            } else {
-                val fType = facet.path("type").asText("terms").trim()
-                if (facet.hasNonNull("type") && fType !in VALID_CHART_FACET_TYPES) {
-                    errors.add("$label: charts[$idx] ('$id') invalid facet.type '$fType'. Expected one of: ${VALID_CHART_FACET_TYPES.joinToString(", ")}.")
-                }
-                if (fType == "date_range" && facet.hasNonNull("gap")) {
-                    val gap = facet.path("gap").asText("").trim()
-                    if (!SOLR_DATE_GAP_RE.matches(gap)) {
-                        errors.add("$label: charts[$idx] ('$id') invalid date_range gap '$gap'.")
-                    }
-                }
-            }
-
-            if (chType == "stacked_bar" || chType == "stacked_area") {
-                if (!ch.path("stack_by").isObject || !hasNonBlankText(ch.path("stack_by"), "field")) {
-                    errors.add("$label: charts[$idx] ('$id') of type '$chType' requires 'stack_by.field'.")
-                }
-            }
-
-            validateMetricsArray(label, "charts[$idx]", ch.path("metrics"), allowYAxis = true, errors = errors)
-        }
-    }
-
-    private fun validatePivots(label: String, root: JsonNode, errors: MutableList<String>) {
-        if (!root.has("pivots") || root.path("pivots").isNull) return
-        val pivots = root.path("pivots")
-        if (!pivots.isArray) {
-            errors.add("$label: 'pivots' must be a list.")
-            return
-        }
-        val seenIds = HashSet<String>()
-        pivots.forEachIndexed { idx, pv ->
-            val id = pv.path("id").asText("").trim()
-            if (id.isEmpty()) {
-                errors.add("$label: pivots[$idx] missing required 'id'.")
-            } else if (!seenIds.add(id)) {
-                errors.add("$label: duplicate pivot id '$id'.")
-            }
-            if (!pv.path("rows").isObject || !hasNonBlankText(pv.path("rows"), "field")) {
-                errors.add("$label: pivots[$idx] ('$id') missing 'rows.field'.")
-            }
-            if (!pv.path("cols").isObject || !hasNonBlankText(pv.path("cols"), "field")) {
-                errors.add("$label: pivots[$idx] ('$id') missing 'cols.field'.")
-            }
-            validateMetricsArray(label, "pivots[$idx]", pv.path("metrics"), allowYAxis = false, errors = errors)
-        }
-    }
-
-    private fun validateRecordsTable(
+    private fun checkDuplicateIds(
         label: String,
-        root: JsonNode,
+        arr: JsonNode,
+        kind: String,
         errors: MutableList<String>,
-        warnings: MutableList<String>
+        skipType: String? = null
     ) {
-        if (!root.has("records_table") || root.path("records_table").isNull) return
-        val rt = root.path("records_table")
-        if (!rt.isObject) {
-            errors.add("$label: 'records_table' must be an object.")
-            return
-        }
-        if (rt.hasNonNull("page_size")) {
-            val ps = rt.path("page_size")
-            if (!ps.isIntegralNumber || ps.asInt() <= 0) {
-                errors.add("$label: records_table.page_size must be a positive integer.")
-            }
-        }
-        if (rt.hasNonNull("default_sort")) {
-            val sortField = rt.path("default_sort").asText("").trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-            if (sortField == "_text_" || sortField.startsWith("txt_")) {
-                warnings.add("$label: records_table.default_sort references tokenized text field '$sortField', which Solr cannot sort on.")
-            }
-        }
-        val cols = rt.path("columns")
-        if (rt.has("columns") && !cols.isNull) {
-            if (!cols.isArray || cols.isEmpty) {
-                errors.add("$label: records_table.columns must be a non-empty list.")
-            } else {
-                cols.forEachIndexed { idx, col ->
-                    if (!hasNonBlankText(col, "field")) {
-                        errors.add("$label: records_table.columns[$idx] missing required 'field'.")
-                    }
-                    validateOptionalFormat(label, "records_table.columns[$idx]", col, "format", errors)
-                }
+        if (!arr.isArray) return
+        val seen = HashSet<String>()
+        for (item in arr) {
+            if (skipType != null && item.path("type").asText("") == skipType) continue
+            val id = item.path("id").asText("").trim()
+            if (id.isNotEmpty() && !seen.add(id)) {
+                errors.add("$label: duplicate $kind id '$id'.")
             }
         }
     }
 
-    private fun validateMetricsArray(
-        label: String,
-        owner: String,
-        metricsNode: JsonNode,
-        allowYAxis: Boolean,
-        errors: MutableList<String>
-    ) {
-        if (metricsNode.isMissingNode || metricsNode.isNull) return
-        if (!metricsNode.isArray || metricsNode.isEmpty) {
-            errors.add("$label: $owner.metrics must be a non-empty list.")
-            return
-        }
-        metricsNode.forEachIndexed { mIdx, m ->
-            if (!hasNonBlankText(m, "id")) {
-                errors.add("$label: $owner.metrics[$mIdx] missing required 'id'.")
+    private fun filterSchemaMessages(
+        messages: Set<ValidationMessage>,
+        suppressRootOneOf: Boolean
+    ): List<ValidationMessage> {
+        return messages
+            .filterNot { m ->
+                suppressRootOneOf && (m.instanceLocation.toString() == "$" && m.type == "oneOf")
             }
-            if (!hasNonBlankText(m, "expr") && !hasNonBlankText(m, "derived")) {
-                errors.add("$label: $owner.metrics[$mIdx] must define 'expr' or 'derived'.")
-            }
-            validateOptionalFormat(label, "$owner.metrics[$mIdx]", m, "format", errors)
-            if (allowYAxis && m.hasNonNull("yAxisIndex")) {
-                val yIdx = m.path("yAxisIndex")
-                if (!yIdx.isIntegralNumber || yIdx.asInt() !in setOf(0, 1)) {
-                    errors.add("$label: $owner.metrics[$mIdx] invalid yAxisIndex '${yIdx.asText()}' (expected 0 or 1).")
-                }
-            }
-        }
+            .sortedWith(compareBy({ it.instanceLocation.toString() }, { it.message }))
     }
 
-    private fun validateOptionalFormat(
-        label: String,
-        owner: String,
-        node: JsonNode,
-        key: String,
-        errors: MutableList<String>
-    ) {
-        if (!node.hasNonNull(key)) return
-        val fmt = node.path(key).asText("").trim()
-        if (fmt !in VALID_FORMATS) {
-            errors.add("$label: $owner invalid $key '$fmt'. Expected one of: ${VALID_FORMATS.joinToString(", ")}.")
-        }
-    }
-
-    private fun hasNonBlankText(node: JsonNode, field: String): Boolean =
-        node.hasNonNull(field) && node.path(field).asText("").isNotBlank()
+    private fun formatSchemaMessage(msg: ValidationMessage): String = msg.message
 
     fun printStats(projectName: String, projectDir: Path, solr: SolrHttpClient) {
         println("== Project Stats: '$projectName' ==")

@@ -1,0 +1,328 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://facetda.sh/schemas/dashboard.schema.json",
+  "title": "FacetDash Dashboard Specification",
+  "description": "Declarative YAML/JSON schema for FacetDash dashboards (projects/<name>/dashboards/*.yaml).",
+  "type": "object",
+  "required": ["id", "title"],
+  "additionalProperties": false,
+  "definitions": {
+    "localizedText": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        }
+      ]
+    },
+    "valueFormat": {
+      "type": "string",
+      "enum": ["currency", "currency_full", "integer", "number", "percent", "date", "datetime"]
+    },
+    "solrDateGap": {
+      "type": "string",
+      "pattern": "^[+]?[0-9]+\\s*(YEAR|YEARS|MONTH|MONTHS|WEEK|WEEKS|DAY|DAYS|HOUR|HOURS|MINUTE|MINUTES|year|years|month|months|week|weeks|day|days|hour|hours|minute|minutes)$"
+    },
+    "metricItem": {
+      "type": "object",
+      "required": ["id"],
+      "anyOf": [
+        { "required": ["expr"] },
+        { "required": ["derived"] }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "$ref": "#/definitions/localizedText" },
+        "expr": { "type": "string", "minLength": 1 },
+        "derived": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/definitions/valueFormat" },
+        "yAxisIndex": { "type": "integer", "enum": [0, 1] },
+        "show_share": { "type": "boolean" }
+      }
+    },
+    "pivotMetricItem": {
+      "type": "object",
+      "required": ["id"],
+      "anyOf": [
+        { "required": ["expr"] },
+        { "required": ["derived"] }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "$ref": "#/definitions/localizedText" },
+        "expr": { "type": "string", "minLength": 1 },
+        "derived": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/definitions/valueFormat" }
+      }
+    },
+    "facetItem": {
+      "type": "object",
+      "required": ["field"],
+      "additionalProperties": false,
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "enum": ["terms", "hierarchy", "range", "date_range"] },
+        "limit": { "type": "integer", "minimum": 1 },
+        "metric": { "type": "string", "minLength": 1 },
+        "metric_format": { "$ref": "#/definitions/valueFormat" },
+        "format": { "$ref": "#/definitions/valueFormat" },
+        "sort_by": { "type": "string", "enum": ["metric_desc", "count_desc"] },
+        "multi_select": { "type": "string", "enum": ["OR", "AND"] },
+        "searchable": { "type": "boolean" },
+        "exclude_self": { "type": "boolean" },
+        "start": { "type": ["string", "number"] },
+        "end": { "type": ["string", "number"] },
+        "gap": { "type": ["string", "number"] }
+      },
+      "if": {
+        "properties": { "type": { "const": "date_range" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "gap": { "$ref": "#/definitions/solrDateGap" }
+        }
+      }
+    },
+    "chartItem": {
+      "type": "object",
+      "if": {
+        "properties": { "type": { "const": "newline" } },
+        "required": ["type"]
+      },
+      "then": {
+        "additionalProperties": false,
+        "properties": {
+          "type": { "const": "newline" }
+        }
+      },
+      "else": {
+        "required": ["id", "facet"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "title": { "type": "string", "minLength": 1 },
+          "type": {
+            "type": "string",
+            "enum": ["line", "bar", "horizontal_bar", "pie", "donut", "stacked_bar", "stacked_area"]
+          },
+          "exclude_self": { "type": "boolean" },
+          "facet": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "type": { "type": "string", "enum": ["terms", "date_range", "range"] },
+              "limit": { "type": "integer", "minimum": 1 },
+              "sort_by": { "type": "string" },
+              "start": { "type": ["string", "number"] },
+              "end": { "type": ["string", "number"] },
+              "gap": { "type": ["string", "number"] }
+            },
+            "if": {
+              "properties": { "type": { "const": "date_range" } },
+              "required": ["type"]
+            },
+            "then": {
+              "properties": {
+                "gap": { "$ref": "#/definitions/solrDateGap" }
+              }
+            }
+          },
+          "stack_by": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "limit": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/definitions/metricItem" }
+          }
+        },
+        "if": {
+          "properties": { "type": { "enum": ["stacked_bar", "stacked_area"] } },
+          "required": ["type"]
+        },
+        "then": {
+          "required": ["stack_by"]
+        }
+      }
+    },
+    "pivotItem": {
+      "type": "object",
+      "required": ["id", "rows", "cols"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "rows": {
+          "type": "object",
+          "required": ["field"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string", "minLength": 1 },
+            "label": { "type": "string" },
+            "limit": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "cols": {
+          "type": "object",
+          "required": ["field"],
+          "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string", "minLength": 1 },
+            "label": { "type": "string" },
+            "limit": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/pivotMetricItem" }
+        }
+      }
+    },
+    "recordsTable": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "page_size": { "type": "integer", "minimum": 1 },
+        "default_sort": { "type": "string" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "type": "string", "minLength": 1 },
+              "label": { "type": "string" },
+              "format": { "$ref": "#/definitions/valueFormat" },
+              "sortable": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "title": { "$ref": "#/definitions/localizedText" },
+    "description": { "type": "string" },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Za-z]{3}$",
+      "description": "3-letter ISO-4217 currency code (e.g. EUR, USD)."
+    },
+    "locale": { "type": "string", "minLength": 2 },
+    "language": { "type": "string", "minLength": 2 },
+    "auto_refresh_sec": { "type": "integer", "minimum": 0 },
+    "default_search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "placeholder": { "$ref": "#/definitions/localizedText" }
+      }
+    },
+    "default_rollup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "field": { "type": "string", "minLength": 1 },
+        "label": { "$ref": "#/definitions/localizedText" },
+        "sort": { "type": "string" }
+      }
+    },
+    "curation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "synonyms": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "string" },
+              { "type": "array", "items": { "type": "string" } }
+            ]
+          }
+        }
+      }
+    },
+    "kpis": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/metricItem" }
+    },
+    "presets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "q": { "type": "string" },
+          "filters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": ["string", "number", "boolean"] }
+            }
+          },
+          "hierFilter": {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "type": "string" } }
+              ]
+            }
+          },
+          "rangeFilters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "start": { "type": ["string", "number"] },
+                "end": { "type": ["string", "number"] },
+                "label": { "type": "string" },
+                "inclusive": { "type": "boolean" }
+              }
+            }
+          },
+          "sort": { "type": "string" },
+          "rollup": { "type": "boolean" }
+        }
+      }
+    },
+    "facets": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/facetItem" }
+    },
+    "charts": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/chartItem" }
+    },
+    "pivots": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/pivotItem" }
+    },
+    "records_table": { "$ref": "#/definitions/recordsTable" }
+  }
+}

@@ -14,6 +14,7 @@ dependencies {
     implementation("de.siegmar:fastcsv:3.6.0")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.18.3")
     implementation("com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.18.3")
+    implementation("com.networknt:json-schema-validator:1.5.6")
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
@@ -42,6 +43,12 @@ tasks.processResources {
         into("templates/finance/flow")
     }
     from("../sample-projects/demo_finance/dashboards/actuals_vs_budget.yaml") { into("templates/finance/dashboards/en") }
+
+    // Bundle canonical Draft-07 JSON Schemas from ui/schemas/ (single source of truth for CLI & browser)
+    from("../ui/schemas") {
+        include("*.schema.json")
+        into("schemas")
+    }
 }
 
 tasks.test {

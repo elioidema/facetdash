@@ -103,13 +103,13 @@ class FlowCoreUnitTest {
         val report = ProjectValidator.validate("broken", proj)
         assertFalse(report.isValid)
         assertTrue(report.errors.any { it.contains("Missing required folder 'data/'") })
-        assertTrue(report.errors.any { it.contains("invalid flow mode", ignoreCase = true) })
-        assertTrue(report.errors.any { it.contains("missing required unique key field 'id'") })
+        assertTrue(report.errors.any { it.contains("$.mode") && it.contains("enumeration") })
+        assertTrue(report.errors.any { it.contains("$.mapping") && it.contains("'id'") })
         assertTrue(report.errors.any { it.contains("jdbc.url is empty") })
         assertTrue(report.errors.any { it.contains("jdbc.query must not be blank") })
         assertTrue(report.errors.any { it.contains("driver_jar not found") })
-        assertTrue(report.errors.any { it.contains("missing required 'id' field") })
-        assertTrue(report.errors.any { it.contains("facet entry missing 'field'") })
+        assertTrue(report.errors.any { it.contains("bad.yaml") && it.contains("required property 'id'") })
+        assertTrue(report.errors.any { it.contains("$.facets[0]") && it.contains("required property 'field'") })
         assertTrue(report.errors.any { it.contains("corrupt.json") })
     }
 

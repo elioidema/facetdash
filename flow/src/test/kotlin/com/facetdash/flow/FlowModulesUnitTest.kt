@@ -298,18 +298,19 @@ class FlowModulesUnitTest {
         // Flow expression & filter checks caught for jsonl source!
         assertTrue(report.errors.any { it.contains("unknownFn") }, "Expected unknownFn error: ${report.errors}")
         assertTrue(report.errors.any { it.contains("filter") }, "Expected filter error: ${report.errors}")
-        // Dashboard section & enum checks caught!
-        assertTrue(report.errors.any { it.contains("invalid currency") }, "Expected currency error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("must define 'expr' or 'derived'") }, "Expected KPI expr error: ${report.errors}")
+        // Dashboard section & enum checks caught via shared Draft-07 dashboard.schema.json!
+        assertTrue(report.errors.any { it.contains("$.currency") }, "Expected currency error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.kpis[0]") && it.contains("'expr'") }, "Expected KPI expr error: ${report.errors}")
         assertTrue(report.errors.any { it.contains("duplicate KPI id") }, "Expected dup KPI error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("invalid type 'bad_type'") }, "Expected facet type error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("invalid multi_select") }, "Expected multi_select error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("invalid date_range gap") }, "Expected date_range gap error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("requires 'stack_by.field'") }, "Expected stack_by error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("invalid yAxisIndex") }, "Expected yAxisIndex error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("missing 'rows.field'") }, "Expected pivot rows error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("page_size must be a positive integer") }, "Expected page_size error: ${report.errors}")
-        assertTrue(report.errors.any { it.contains("columns[0] missing required 'field'") }, "Expected table column error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.facets[0].type") }, "Expected facet type error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.facets[0].multi_select") }, "Expected multi_select error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.facets[1].gap") }, "Expected date_range gap error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.charts[0]") && it.contains("'stack_by'") }, "Expected stack_by error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.charts[0].metrics[0].yAxisIndex") }, "Expected yAxisIndex error: ${report.errors}")
+        assertFalse(report.errors.any { it.contains("newline") }, "Regular chart must not emit newline branch noise: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.pivots[0].rows") && it.contains("'field'") }, "Expected pivot rows error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.records_table.page_size") }, "Expected page_size error: ${report.errors}")
+        assertTrue(report.errors.any { it.contains("$.records_table.columns[0]") && it.contains("'field'") }, "Expected table column error: ${report.errors}")
         assertTrue(report.warnings.any { it.contains("txt_title") }, "Expected txt_* sort warning: ${report.warnings}")
     }
 

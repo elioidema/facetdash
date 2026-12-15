@@ -11,14 +11,12 @@ import {
 } from "./discovery.js";
 import { readUrlState, writeUrlState, shouldLoadDashboard, resolveDashboardSelection } from "./state.js";
 import {
-  compileSolrQuery,
-  compileTypeaheadQuery,
   buildCsvExportParams,
-  parseSolrResponse,
-  resolveSearchFields,
   addSolrDateGap,
   parseCustomRange,
 } from "./solr-compiler.js";
+import { useSolrQuery } from "./hooks/useSolrQuery.js";
+import { useTypeahead } from "./hooks/useTypeahead.js";
 import { getFormatOptions } from "./metrics.js";
 import {
   readStoredLanguage,
@@ -75,23 +73,15 @@ function App() {
   const [presetNameDraft, setPresetNameDraft] = useState("");
   const [presetNotice, setPresetNotice] = useState("");
   const [showToolsMenu, setShowToolsMenu] = useState(false);
-  const [searchDraft, setSearchDraft] = useState("");
   const [facetSearchDraft, setFacetSearchDraft] = useState({});
-  const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [roundTripMs, setRoundTripMs] = useState(0);
-  const [lastPayload, setLastPayload] = useState(null);
   const [selectedDoc, setSelectedDoc] = useState(null);
-  const [suggestions, setSuggestions] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [flowFiles, setFlowFiles] = useState(["flow.yaml"]);
   const [factMap, setFactMap] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const debounceTimers = useRef({});
-  const taTimer = useRef(null);
-  const taAbortRef = useRef(null);
   const searchInputRef = useRef(null);
   const toolsMenuRef = useRef(null);
   const presetInputRef = useRef(null);
@@ -100,6 +90,15 @@ function App() {
   schemaFieldsRef.current = schemaFields;
   const factMapRef = useRef(null);
   factMapRef.current = factMap;
+
+  const {
+    searchDraft,
+    setSearchDraft,
+    suggestions,
+    setSuggestions,
+    cancelTypeahead,
+    handleSearchInput,
+  } = useTypeahead({ project, dashboard, schemaFieldsRef });
 
   // 1. Load engine defaults & discover projects from Solr cores on startup (honoring ?p= from URL)
   useEffect(() => {
@@ -115,21 +114,30 @@ function App() {
       .catch((e) => setError(e.message));
   }, []);
 
-  const cancelTypeahead = useCallback(() => {
-    clearTimeout(taTimer.current);
-    if (taAbortRef.current) {
-      taAbortRef.current.abort();
-      taAbortRef.current = null;
-    }
-    setSuggestions(null);
-  }, []);
-
   const lang = useMemo(
     () => resolveLanguage(dashboard, engineConfig, userLang),
     [dashboard, engineConfig, userLang]
   );
 
   const t = useMemo(() => createTranslator(lang), [lang]);
+
+  const formatOpts = useMemo(
+    () => getFormatOptions(dashboard, engineConfig, lang),
+    [dashboard, engineConfig, lang]
+  );
+
+  const { result, setResult, loading, roundTripMs, lastPayload } = useSolrQuery({
+    project,
+    dashFile,
+    dashboard,
+    navState,
+    schemaFields,
+    schemaFieldsRef,
+    factMap,
+    formatOpts,
+    refreshTick,
+    setError,
+  });
 
   const confirmDiscardIfDirty = useCallback(() => {
     if (!isDirty) return true;
@@ -152,7 +160,7 @@ function App() {
     setFlowFiles(["flow.yaml"]);
     setEditorTarget(null);
     return true;
-  }, [cancelTypeahead, confirmDiscardIfDirty, project]);
+  }, [cancelTypeahead, confirmDiscardIfDirty, project, setResult]);
 
   const selectDashboard = useCallback((nextDash) => {
     if (nextDash === dashFile) return true;
@@ -376,56 +384,6 @@ function App() {
     writeStoredLanguage(nextLang);
   }, []);
 
-  const formatOpts = useMemo(
-    () => getFormatOptions(dashboard, engineConfig, lang),
-    [dashboard, engineConfig, lang]
-  );
-
-  const searchFieldsKey = useMemo(
-    () => (navState?.q?.trim() ? resolveSearchFields(dashboard, schemaFields).join(",") : ""),
-    [dashboard, schemaFields, navState?.q]
-  );
-
-  // 4. Execute Solr JSON Facet query whenever dashboard or navState changes
-  useEffect(() => {
-    if (!project || !dashboard || !navState) return;
-    writeUrlState(project, dashFile, navState, false);
-
-    const controller = new AbortController();
-    const { solrPayload, derivedMap } = compileSolrQuery(dashboard, navState, schemaFieldsRef.current, factMap);
-    setLastPayload(solrPayload);
-    setLoading(true);
-    setError(null);
-
-    const t0 = performance.now();
-    fetch(`/solr/${encodeURIComponent(project)}/query`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(solrPayload),
-      signal: controller.signal,
-    })
-      .then(async (resp) => {
-        if (!resp.ok) {
-          const txt = await resp.text();
-          throw new Error(`Solr query error (${resp.status}): ${txt.slice(0, 260)}`);
-        }
-        return resp.json();
-      })
-      .then((raw) => {
-        if (controller.signal.aborted) return;
-        setRoundTripMs(Math.round(performance.now() - t0));
-        setResult(parseSolrResponse(dashboard, raw, derivedMap, navState, formatOpts));
-      })
-      .catch((e) => {
-        if (e.name !== "AbortError" && !controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [project, dashFile, dashboard, navState, formatOpts, factMap, searchFieldsKey, refreshTick]);
-
   const toggleTerm = useCallback((field, value) => dispatchNav({ type: "TOGGLE_TERM", field, value }), []);
   const refinePair = useCallback((rowField, rowVal, colField, colVal) => dispatchNav({ type: "REFINE_PAIR", rowField, rowVal, colField, colVal }), []);
   const toggleHierarchy = useCallback((field, path) => dispatchNav({ type: "TOGGLE_HIERARCHY", field, path }), []);
@@ -561,48 +519,6 @@ function App() {
     debounceTimers.current[field] = setTimeout(() => {
       dispatchNav({ type: "SET_FACET_SEARCH", field, value });
     }, 200);
-  };
-
-  const handleSearchInput = (val) => {
-    setSearchDraft(val);
-    clearTimeout(taTimer.current);
-    if (taAbortRef.current) {
-      taAbortRef.current.abort();
-      taAbortRef.current = null;
-    }
-    if (!project || !dashboard || val.trim().length < 2) {
-      setSuggestions(null);
-      return;
-    }
-    taTimer.current = setTimeout(async () => {
-      const controller = new AbortController();
-      taAbortRef.current = controller;
-      try {
-        const payload = compileTypeaheadQuery(dashboard, val, schemaFieldsRef.current);
-        const resp = await fetch(`/solr/${encodeURIComponent(project)}/query`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted || !resp.ok) return;
-        const raw = await resp.json();
-        if (controller.signal.aborted) return;
-        const dims = [];
-        const facetFields = raw.facet_counts?.facet_fields || {};
-        for (const f of (dashboard.facets || []).filter((x) => !x.type || x.type === "terms").slice(0, 3)) {
-          const pairs = facetFields[f.field] || [];
-          for (let i = 0; i < pairs.length; i += 2) {
-            dims.push({ field: f.field, label: f.label, val: String(pairs[i]), count: Number(pairs[i + 1]) });
-          }
-        }
-        const titleField = (dashboard.records_table?.columns || []).find((c) => c.field.startsWith("txt_"))?.field || "txt_title";
-        const titles = (raw.response?.docs || []).map((d) => d[titleField]).filter(Boolean);
-        setSuggestions(dims.length > 0 || titles.length > 0 ? { dims: dims.slice(0, 6), titles } : null);
-      } catch (e) {
-        if (e?.name !== "AbortError" && !controller.signal.aborted) setSuggestions(null);
-      }
-    }, 180);
   };
 
   const handleSearchSubmit = (e) => {

@@ -13,8 +13,11 @@ export function FacetSidebar({
   navState,
   facetSearchDraft,
   customRanges,
+  invalidRanges,
+  sidebarOpen,
   formatOpts,
   t,
+  onCloseSidebar,
   onClearFacet,
   onToggleFacetSort,
   onEditFacet,
@@ -29,7 +32,13 @@ export function FacetSidebar({
   onResetFacetLimit,
 }) {
   return html`
-    <aside class="sidebar">
+    <aside class="sidebar ${sidebarOpen ? "sidebar-open" : ""}">
+      ${sidebarOpen && html`
+        <div class="sidebar-mobile-header">
+          <strong>${t("topbar.filtersBtn")}</strong>
+          <button type="button" class="btn" onClick=${onCloseSidebar}>${t("common.close")}</button>
+        </div>
+      `}
       ${(facets || []).map(({ def, buckets, maxMetric, numBuckets }, facetIdx) => {
         const selectedHierPaths = def.type === "hierarchy"
           ? normalizeHierPaths(navState?.hierFilter?.[def.field])
@@ -118,7 +127,7 @@ export function FacetSidebar({
                 onSubmit=${(e) => { e.preventDefault(); onApplyCustomRange(def); }}
               >
                 <input
-                  class="range-input"
+                  class="range-input ${invalidRanges?.[def.field] ? "range-input-invalid" : ""}"
                   type=${def.type === "date_range" ? "date" : "number"}
                   placeholder=${def.type === "date_range" ? t("facet.from") : t("facet.min")}
                   value=${customRanges[def.field]?.min ?? ""}
@@ -126,7 +135,7 @@ export function FacetSidebar({
                 />
                 <span style="color:#94a3b8; font-size:11px;">–</span>
                 <input
-                  class="range-input"
+                  class="range-input ${invalidRanges?.[def.field] ? "range-input-invalid" : ""}"
                   type=${def.type === "date_range" ? "date" : "number"}
                   placeholder=${def.type === "date_range" ? t("facet.to") : t("facet.max")}
                   value=${customRanges[def.field]?.max ?? ""}

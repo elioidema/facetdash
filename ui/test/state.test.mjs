@@ -116,6 +116,6 @@ test("switching projects never loads a stale dashboard filename from the previou
   const appSrc = fs.readFileSync(appJsPath, "utf8");
   const topBarSrc = fs.readFileSync(path.join(path.dirname(appJsPath), "components", "TopBar.js"), "utf8");
   assert.ok(appSrc.includes("onSelectProject=${selectProject}"), "App must wire selectProject into TopBar");
-  assert.ok(topBarSrc.includes("onChange=${(e) => onSelectProject(e.target.value)}"), "TopBar project dropdown must call onSelectProject");
+  assert.ok(topBarSrc.includes("onSelectProject(e.target.value)"), "TopBar project dropdown must call onSelectProject");
   assert.ok(appSrc.includes("if (!shouldLoadDashboard(project, dashFile, dashboards)) return;"), "Dashboard effect must guard with shouldLoadDashboard");
 });

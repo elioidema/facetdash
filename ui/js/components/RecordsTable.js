@@ -24,22 +24,28 @@ export function RecordsTable({
   formatOpts,
   exporting,
   totalPages,
+  hasFilters,
   t,
   onToggleSort,
   onSelectDoc,
   onExportCsv,
   onEditYaml,
   onPageChange,
+  onClearAll,
 }) {
   if (!result || !dashboard?.records_table) return null;
   const columns = dashboard.records_table.columns || [];
   const sortField = String(navState.sort || "").trim().split(/\s+/)[0];
   const isColumnSorted = columns.some((c) => c.field === sortField);
+  const pageSize = dashboard.records_table.page_size || 25;
+  const page = navState.page || 0;
+  const fromRow = result.numFound > 0 ? page * pageSize + 1 : 0;
+  const toRow = Math.min(result.numFound, page * pageSize + result.docs.length);
 
   return html`
     <section class="card" key="sec-records-table">
       <div class="card-header">
-        <span>
+        <span aria-live="polite">
           ${navState?.rollup
             ? t("table.rolledUpEntities", { n: formatValue(result.numFound, "integer", formatOpts) })
             : t("table.matchingRecords", { n: formatValue(result.numFound, "integer", formatOpts) })}
@@ -50,7 +56,7 @@ export function RecordsTable({
               ${t("table.sort", { sort: formatSortLabel(dashboard, navState.sort, t) })}
             </span>
           `}
-          <button class="btn" disabled=${exporting} onClick=${onExportCsv} title=${t("table.exportTooltip")}>
+          <button class="btn" disabled=${exporting || result.numFound === 0} onClick=${onExportCsv} title=${t("table.exportTooltip")}>
             ${exporting ? t("table.exporting") : t("table.exportCsv")}
           </button>
           <button
@@ -82,7 +88,19 @@ export function RecordsTable({
             </tr>
           </thead>
           <tbody>
-            ${result.docs.map((doc) => html`
+            ${result.docs.length === 0 ? html`
+              <tr>
+                <td colspan=${Math.max(1, columns.length)} class="table-empty-cell">
+                  <div class="table-empty-state">
+                    <strong>${t("table.emptyTitle")}</strong>
+                    ${hasFilters && html`
+                      <span>${t("table.emptyFiltered")}</span>
+                      <button type="button" class="btn" onClick=${onClearAll}>${t("filters.clearAll")}</button>
+                    `}
+                  </div>
+                </td>
+              </tr>
+            ` : result.docs.map((doc) => html`
               <tr key=${doc.id} class="row-clickable" onClick=${() => onSelectDoc(doc)}>
                 ${columns.map((col) => {
                   const isHier = col.field.startsWith("hier_");
@@ -110,21 +128,27 @@ export function RecordsTable({
       </div>
       <div class="pagination">
         <span>
-          ${t("table.pageOf", {
-            page: formatValue((navState.page || 0) + 1, "integer", formatOpts),
-            total: formatValue(totalPages, "integer", formatOpts),
-          })}
+          ${result.numFound > 0
+            ? `${t("table.showingRange", {
+                from: formatValue(fromRow, "integer", formatOpts),
+                to: formatValue(toRow, "integer", formatOpts),
+                total: formatValue(result.numFound, "integer", formatOpts),
+              })} · ${t("table.pageOf", {
+                page: formatValue(page + 1, "integer", formatOpts),
+                total: formatValue(totalPages, "integer", formatOpts),
+              })}`
+            : t("table.pageOf", { page: "1", total: "1" })}
         </span>
         <div style="display:flex; gap:6px;">
           <button
             class="btn"
-            disabled=${(navState.page || 0) <= 0}
-            onClick=${() => onPageChange(Math.max(0, (navState.page || 0) - 1))}
+            disabled=${page <= 0}
+            onClick=${() => onPageChange(Math.max(0, page - 1))}
           >${t("table.previous")}</button>
           <button
             class="btn"
-            disabled=${(navState.page || 0) + 1 >= totalPages}
-            onClick=${() => onPageChange((navState.page || 0) + 1)}
+            disabled=${page + 1 >= totalPages}
+            onClick=${() => onPageChange(page + 1)}
           >${t("table.next")}</button>
         </div>
       </div>

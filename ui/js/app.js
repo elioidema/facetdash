@@ -67,6 +67,9 @@ function App() {
   const [editorTarget, setEditorTarget] = useState(null);
   const [navState, dispatchNav] = useReducer(navReducer, null);
   const [customRanges, setCustomRanges] = useState({});
+  const [invalidRanges, setInvalidRanges] = useState({});
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [autoRefreshPaused, setAutoRefreshPaused] = useState(false);
   const [activePresetId, setActivePresetId] = useState(null);
   const [presetFormOpen, setPresetFormOpen] = useState(false);
   const [presetNameDraft, setPresetNameDraft] = useState("");
@@ -89,6 +92,7 @@ function App() {
   const debounceTimers = useRef({});
   const taTimer = useRef(null);
   const taAbortRef = useRef(null);
+  const searchInputRef = useRef(null);
   const toolsMenuRef = useRef(null);
   const presetInputRef = useRef(null);
   const presetNoticeTimer = useRef(null);
@@ -133,7 +137,7 @@ function App() {
   }, [isDirty, t]);
 
   const selectProject = useCallback((nextProject, { force = false } = {}) => {
-    if (!force && nextProject !== project && !confirmDiscardIfDirty()) return;
+    if (!force && nextProject !== project && !confirmDiscardIfDirty()) return false;
     cancelTypeahead();
     setProject(nextProject);
     setDashboards([]);
@@ -141,17 +145,20 @@ function App() {
     setDashboard(null);
     setSavedDashboard(null);
     setIsDirty(false);
+    setSidebarOpen(false);
     dispatchNav({ type: "INIT", dashboard: null });
     setResult(null);
     setFactMap(null);
     setFlowFiles(["flow.yaml"]);
     setEditorTarget(null);
+    return true;
   }, [cancelTypeahead, confirmDiscardIfDirty, project]);
 
   const selectDashboard = useCallback((nextDash) => {
-    if (nextDash === dashFile) return;
-    if (!confirmDiscardIfDirty()) return;
+    if (nextDash === dashFile) return true;
+    if (!confirmDiscardIfDirty()) return false;
     setDashFile(nextDash);
+    return true;
   }, [confirmDiscardIfDirty, dashFile]);
 
   // 2a. Discover dashboards, indexed schema fields, and multi-fact field map (independent of engineConfig)
@@ -233,6 +240,8 @@ function App() {
         setSearchDraft(init.q || "");
         setFacetSearchDraft({});
         setCustomRanges({});
+        setInvalidRanges({});
+        setAutoRefreshPaused(false);
         setActivePresetId(null);
         setPresetFormOpen(false);
         setPresetNameDraft("");
@@ -260,15 +269,21 @@ function App() {
     return () => { cancelled = true; };
   }, [project, dashFile, dashboards]);
 
-  // 3b. Support browser Back / Forward navigation
+  // 3b. Support browser Back / Forward navigation (guarding unsaved YAML changes)
   useEffect(() => {
     const onPopState = () => {
       const parsed = readUrlState();
-      if (parsed.project && parsed.project !== project) {
+      const changingProject = Boolean(parsed.project && parsed.project !== project);
+      const changingDash = Boolean(parsed.dashFile && parsed.dashFile !== dashFile);
+      if ((changingProject || changingDash) && !confirmDiscardIfDirty()) {
+        if (project && dashFile && navState) writeUrlState(project, dashFile, navState, false);
+        return;
+      }
+      if (changingProject) {
         pendingUrlNav.current = parsed.nav;
         initialUrl.current.dashFile = parsed.dashFile;
         selectProject(parsed.project, { force: true });
-      } else if (parsed.dashFile && parsed.dashFile !== dashFile) {
+      } else if (changingDash) {
         pendingUrlNav.current = parsed.nav;
         setDashFile(parsed.dashFile);
       } else if (dashboard) {
@@ -279,7 +294,7 @@ function App() {
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [project, dashFile, dashboard, selectProject]);
+  }, [project, dashFile, dashboard, navState, confirmDiscardIfDirty, selectProject]);
 
   // 3c. Close topbar tools menu on outside click or Escape
   useEffect(() => {
@@ -311,13 +326,46 @@ function App() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [isDirty]);
 
-  // 3e. Optional dashboard auto_refresh_sec polling
+  // 3e. Optional dashboard auto_refresh_sec polling (pauses when hidden, paused, or YAML drawer open)
+  const rawAutoRefreshSec = Number(dashboard?.auto_refresh_sec);
+  const autoRefreshSec = Number.isFinite(rawAutoRefreshSec) && rawAutoRefreshSec >= 2 ? rawAutoRefreshSec : 0;
+
   useEffect(() => {
-    const sec = Number(dashboard?.auto_refresh_sec);
-    if (!Number.isFinite(sec) || sec < 2) return;
-    const id = setInterval(() => setRefreshTick((n) => n + 1), sec * 1000);
+    if (!autoRefreshSec || autoRefreshPaused || editorTarget) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setRefreshTick((n) => n + 1);
+    }, autoRefreshSec * 1000);
     return () => clearInterval(id);
-  }, [dashboard?.auto_refresh_sec]);
+  }, [autoRefreshSec, autoRefreshPaused, editorTarget]);
+
+  // 3f. Global keyboard ergonomics: '/' focuses search input, Escape closes mobile filter drawer
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && sidebarOpen) {
+        setSidebarOpen(false);
+        return;
+      }
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target;
+      const tag = el?.tagName;
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el?.isContentEditable ||
+        el?.closest?.(".cm-editor")
+      ) {
+        return;
+      }
+      if (searchInputRef.current) {
+        e.preventDefault();
+        searchInputRef.current.focus();
+        searchInputRef.current.select();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -394,12 +442,27 @@ function App() {
       delete next[field];
       return next;
     });
+    setInvalidRanges((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
   }, []);
 
   const applyCustomRange = useCallback((def) => {
     const draft = customRanges[def.field] || {};
     const parsed = parseCustomRange(def, draft.min, draft.max, formatOpts, t);
-    if (!parsed) return;
+    if (!parsed) {
+      setInvalidRanges((prev) => ({ ...prev, [def.field]: true }));
+      return;
+    }
+    setInvalidRanges((prev) => {
+      if (!prev[def.field]) return prev;
+      const next = { ...prev };
+      delete next[def.field];
+      return next;
+    });
     if (parsed.min !== (draft.min ?? "").trim() || parsed.max !== (draft.max ?? "").trim()) {
       setCustomRanges((prev) => ({ ...prev, [def.field]: { min: parsed.min, max: parsed.max } }));
     }
@@ -585,11 +648,23 @@ function App() {
   };
 
   const hasFilters = hasNavFilters(navState);
+  const activeFilterCount = useMemo(() => {
+    if (!navState) return 0;
+    let count = navState.q?.trim() ? 1 : 0;
+    for (const vals of Object.values(navState.filters || {})) count += (vals || []).length;
+    for (const paths of Object.values(navState.hierFilter || {})) {
+      count += Array.isArray(paths) ? paths.length : (paths ? 1 : 0);
+    }
+    count += Object.keys(navState.rangeFilters || {}).length;
+    return count;
+  }, [navState]);
   const hasViewChanges = hasNavViewChanges(dashboard, navState);
   const orderedSections = dashboard ? Object.keys(dashboard).filter((k) => MAIN_SECTIONS.has(k)) : [];
   const chartRows = groupChartRows(result?.charts);
   const pageSize = dashboard?.records_table?.page_size || 25;
   const totalPages = result ? Math.max(1, Math.ceil(result.numFound / pageSize)) : 1;
+  const isWindows = typeof navigator !== "undefined" && /win/i.test(navigator.userAgent || "");
+  const flowIngestCmd = isWindows ? `engine\\bin\\flow.cmd run ${project}` : `./engine/bin/flow.sh run ${project}`;
 
   return html`
     <div>
@@ -608,14 +683,20 @@ function App() {
         formatOpts=${formatOpts}
         t=${t}
         searchDraft=${searchDraft}
+        searchInputRef=${searchInputRef}
         suggestions=${suggestions}
         isDirty=${isDirty}
         showToolsMenu=${showToolsMenu}
         editorTarget=${editorTarget}
         toolsMenuRef=${toolsMenuRef}
+        autoRefreshSec=${autoRefreshSec}
+        autoRefreshPaused=${autoRefreshPaused}
+        activeFilterCount=${activeFilterCount}
+        onToggleSidebar=${() => setSidebarOpen((v) => !v)}
         onSelectProject=${selectProject}
         onSelectDashboard=${selectDashboard}
         onRefresh=${() => setRefreshTick((n) => n + 1)}
+        onToggleAutoRefreshPause=${() => setAutoRefreshPaused((v) => !v)}
         loading=${loading}
         onSearchInput=${handleSearchInput}
         onSearchSubmit=${handleSearchSubmit}
@@ -653,21 +734,36 @@ function App() {
         onCloseToolsMenu=${() => setShowToolsMenu(false)}
       />
 
-      <div class="workspace ${loading ? "loading-dim" : ""}">
+      ${loading && html`<div class="top-loading-bar" role="progressbar" aria-label="Loading"></div>`}
+
+      ${sidebarOpen && html`<div class="sidebar-backdrop" onClick=${() => setSidebarOpen(false)}></div>`}
+
+      <div class="workspace">
         <${FacetSidebar}
           facets=${result?.facets}
           navState=${navState}
           facetSearchDraft=${facetSearchDraft}
           customRanges=${customRanges}
+          invalidRanges=${invalidRanges}
+          sidebarOpen=${sidebarOpen}
           formatOpts=${formatOpts}
           t=${t}
+          onCloseSidebar=${() => setSidebarOpen(false)}
           onClearFacet=${clearFacet}
           onToggleFacetSort=${(field, currentSort) => dispatchNav({ type: "TOGGLE_FACET_SORT", field, currentSort })}
           onEditFacet=${(facetIdx, def) => setEditorTarget({ mode: "component", section: "facets", index: facetIdx, title: t("drawer.facetTitle", { name: def.label }) })}
           onBrowseHierarchy=${browseHierarchy}
           onToggleHierarchy=${toggleHierarchy}
           onFacetSearchInput=${handleFacetSearchInput}
-          onCustomRangeInput=${(field, bound, val) => setCustomRanges((p) => ({ ...p, [field]: { ...p[field], [bound]: val } }))}
+          onCustomRangeInput=${(field, bound, val) => {
+            setCustomRanges((p) => ({ ...p, [field]: { ...p[field], [bound]: val } }));
+            setInvalidRanges((prev) => {
+              if (!prev[field]) return prev;
+              const next = { ...prev };
+              delete next[field];
+              return next;
+            });
+          }}
           onApplyCustomRange=${applyCustomRange}
           onToggleRange=${toggleRange}
           onToggleTerm=${toggleTerm}
@@ -676,7 +772,22 @@ function App() {
         />
 
         <main class="main-col">
-          ${error && html`<div class="error-banner">${error}</div>`}
+          ${error && html`
+            <div class="error-banner" role="alert">
+              <span>${error}</span>
+              <div class="error-banner-actions">
+                <button type="button" class="btn" onClick=${() => setRefreshTick((n) => n + 1)}>${t("error.retry")}</button>
+                <button type="button" class="btn" onClick=${() => setError(null)}>${t("error.dismiss")}</button>
+              </div>
+            </div>
+          `}
+
+          ${project && result && result.numFound === 0 && !hasFilters && !loading && html`
+            <div class="empty-project-card">
+              <strong>${t("table.emptyTitle")}</strong>
+              <span>${t("table.emptyProject", { cmd: flowIngestCmd })}</span>
+            </div>
+          `}
 
           ${hasFilters && html`
             <${ActiveFiltersBar}
@@ -777,12 +888,14 @@ function App() {
                   formatOpts=${formatOpts}
                   exporting=${exporting}
                   totalPages=${totalPages}
+                  hasFilters=${hasFilters}
                   t=${t}
                   onToggleSort=${toggleSort}
                   onSelectDoc=${setSelectedDoc}
                   onExportCsv=${handleExportCsv}
                   onEditYaml=${() => setEditorTarget({ mode: "component", section: "records_table", title: t("drawer.recordsTableTitle") })}
                   onPageChange=${(page) => dispatchNav({ type: "SET_PAGE", page })}
+                  onClearAll=${clearAll}
                 />
               `;
             }

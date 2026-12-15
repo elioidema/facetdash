@@ -18,6 +18,10 @@ export default {
   "topbar.language": "Taal",
   "topbar.refresh": "Vernieuwen",
   "topbar.refreshTooltip": "Gegevens opnieuw laden uit Solr",
+  "topbar.filtersBtn": "Filters",
+  "topbar.liveActive": "Live · {sec}s",
+  "topbar.livePaused": "Gepauzeerd",
+  "topbar.liveToggleTooltip": "Automatisch vernieuwen pauzeren of hervatten",
   "topbar.unsavedConfirm": "U heeft niet-opgeslagen wijzigingen in het dashboard-YAML. Wijzigingen verwerpen en doorgaan?",
 
   // Typeahead
@@ -90,9 +94,17 @@ export default {
   "table.exportTooltip": "Download tot 50.000 gefilterde rijen rechtstreeks uit Solr als CSV",
   "table.editTooltip": "YAML van recordtabel bewerken",
   "table.pageOf": "Pagina {page} van {total}",
+  "table.showingRange": "{from}–{to} van {total} weergegeven",
+  "table.emptyTitle": "Geen overeenkomende records",
+  "table.emptyFiltered": "Geen enkel record voldoet aan uw huidige zoekopdracht of filters.",
+  "table.emptyProject": "Dit project bevat momenteel 0 geïndexeerde documenten. Start het inladen via:",
   "table.previous": "Vorige",
   "table.next": "Volgende",
   "inspector.title": "Recordinspectie — {id}",
+  "inspector.copyJson": "JSON kopiëren",
+  "inspector.copied": "Gekopieerd",
+  "error.retry": "Opnieuw proberen",
+  "error.dismiss": "Sluiten",
 
   // YAML Editor Drawer
   "drawer.defaultTitle": "YAML-editor",

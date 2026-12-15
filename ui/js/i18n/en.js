@@ -18,6 +18,10 @@ export default {
   "topbar.language": "Language",
   "topbar.refresh": "Refresh",
   "topbar.refreshTooltip": "Reload data from Solr",
+  "topbar.filtersBtn": "Filters",
+  "topbar.liveActive": "Live · {sec}s",
+  "topbar.livePaused": "Paused",
+  "topbar.liveToggleTooltip": "Pause or resume automatic refresh",
   "topbar.unsavedConfirm": "You have unsaved dashboard YAML changes. Discard them and continue?",
 
   // Typeahead
@@ -90,9 +94,17 @@ export default {
   "table.exportTooltip": "Download up to 50,000 filtered rows directly from Solr as CSV",
   "table.editTooltip": "Edit records_table YAML",
   "table.pageOf": "Page {page} of {total}",
+  "table.showingRange": "Showing {from}–{to} of {total}",
+  "table.emptyTitle": "No matching records",
+  "table.emptyFiltered": "No records match your current search or facet refinements.",
+  "table.emptyProject": "This project currently has 0 indexed documents. Run ingestion via:",
   "table.previous": "Previous",
   "table.next": "Next",
   "inspector.title": "Record Inspector — {id}",
+  "inspector.copyJson": "Copy JSON",
+  "inspector.copied": "Copied",
+  "error.retry": "Retry",
+  "error.dismiss": "Dismiss",
 
   // YAML Editor Drawer
   "drawer.defaultTitle": "YAML Editor",

@@ -25,7 +25,7 @@
       "type": "string",
       "pattern": "^[+]?[0-9]+\\s*(YEAR|YEARS|MONTH|MONTHS|WEEK|WEEKS|DAY|DAYS|HOUR|HOURS|MINUTE|MINUTES|year|years|month|months|week|weeks|day|days|hour|hours|minute|minutes)$"
     },
-    "metricItem": {
+    "kpiMetricItem": {
       "type": "object",
       "required": ["id"],
       "anyOf": [
@@ -39,23 +39,29 @@
         "expr": { "type": "string", "minLength": 1 },
         "derived": { "type": "string", "minLength": 1 },
         "format": { "$ref": "#/definitions/valueFormat" },
-        "yAxisIndex": { "type": "integer", "enum": [0, 1] },
         "show_share": { "type": "boolean" }
       }
     },
-    "pivotMetricItem": {
+    "chartMetricItem": {
       "type": "object",
-      "required": ["id"],
-      "anyOf": [
-        { "required": ["expr"] },
-        { "required": ["derived"] }
-      ],
+      "required": ["id", "expr"],
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "minLength": 1 },
         "label": { "$ref": "#/definitions/localizedText" },
         "expr": { "type": "string", "minLength": 1 },
-        "derived": { "type": "string", "minLength": 1 },
+        "format": { "$ref": "#/definitions/valueFormat" },
+        "yAxisIndex": { "type": "integer", "enum": [0, 1] }
+      }
+    },
+    "pivotMetricItem": {
+      "type": "object",
+      "required": ["id", "expr"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "$ref": "#/definitions/localizedText" },
+        "expr": { "type": "string", "minLength": 1 },
         "format": { "$ref": "#/definitions/valueFormat" }
       }
     },
@@ -121,6 +127,7 @@
               "type": { "type": "string", "enum": ["terms", "date_range", "range"] },
               "limit": { "type": "integer", "minimum": 1 },
               "sort_by": { "type": "string" },
+              "format": { "$ref": "#/definitions/valueFormat" },
               "start": { "type": ["string", "number"] },
               "end": { "type": ["string", "number"] },
               "gap": { "type": ["string", "number"] }
@@ -147,7 +154,7 @@
           "metrics": {
             "type": "array",
             "minItems": 1,
-            "items": { "$ref": "#/definitions/metricItem" }
+            "items": { "$ref": "#/definitions/chartMetricItem" }
           }
         },
         "if": {
@@ -228,7 +235,12 @@
     },
     "locale": { "type": "string", "minLength": 2 },
     "language": { "type": "string", "minLength": 2 },
-    "auto_refresh_sec": { "type": "integer", "minimum": 0 },
+    "auto_refresh_sec": {
+      "oneOf": [
+        { "type": "integer", "const": 0 },
+        { "type": "integer", "minimum": 2 }
+      ]
+    },
     "default_search": {
       "type": "object",
       "additionalProperties": false,
@@ -254,6 +266,18 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "default_filters": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "boost_queries": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "pin_ids": {
+          "type": "array",
+          "items": { "type": ["string", "number"] }
+        },
         "synonyms": {
           "type": "object",
           "additionalProperties": {
@@ -267,12 +291,13 @@
     },
     "kpis": {
       "type": "array",
-      "items": { "$ref": "#/definitions/metricItem" }
+      "items": { "$ref": "#/definitions/kpiMetricItem" }
     },
     "presets": {
       "type": "array",
       "items": {
         "type": "object",
+        "required": ["label"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "minLength": 1 },
@@ -299,8 +324,8 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
-                "start": { "type": ["string", "number"] },
-                "end": { "type": ["string", "number"] },
+                "start": { "type": ["string", "number", "null"] },
+                "end": { "type": ["string", "number", "null"] },
                 "label": { "type": "string" },
                 "inclusive": { "type": "boolean" }
               }

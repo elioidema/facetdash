@@ -24,10 +24,11 @@ export const FLOW_ENUMS = {
   boolean: ["true", "false"],
   charset: ["UTF-8", "ISO-8859-1", "Windows-1252"],
   delimiter: [",", ";", "\\t", "|"],
+  quote: ['"', "'"],
 };
 
-const DASHBOARD_BOOLEAN_KEYS = new Set(["enabled", "searchable", "exclude_self", "inclusive"]);
-const FLOW_BOOLEAN_KEYS = new Set(["has_header", "skip_bad_rows", "enabled"]);
+const DASHBOARD_BOOLEAN_KEYS = new Set(["enabled", "searchable", "exclude_self", "inclusive", "sortable", "show_share"]);
+const FLOW_BOOLEAN_KEYS = new Set(["has_header", "skip_bad_rows", "skip_empty_lines", "enabled"]);
 const ADDABLE_TOP_SECTIONS = new Set(["kpis", "facets", "charts", "pivots", "presets"]);
 const EXPR_FIELD_KEYS = new Set(["expr", "metric", "derived"]);
 const SORT_FIELD_KEYS = new Set(["default_sort", "sort"]);
@@ -401,6 +402,7 @@ export function getOptionsForKey(key, ancestorPath, mode = "dashboard", opts = {
     if (key === "mode") return FLOW_ENUMS.mode;
     if (key === "charset") return FLOW_ENUMS.charset;
     if (key === "delimiter") return FLOW_ENUMS.delimiter;
+    if (key === "quote") return FLOW_ENUMS.quote;
     if (FLOW_BOOLEAN_KEYS.has(key)) return FLOW_ENUMS.boolean;
     return null;
   }

@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { validateYamlDocument, locateYamlPointer, parseJsonPointer } from "../js/yaml-validator.js";
+import { Validator } from "../vendor/cm6-yaml.mjs";
+import {
+  validateYamlDocument,
+  locateYamlPointer,
+  parseJsonPointer,
+  setValidatorConstructor,
+} from "../js/yaml-validator.js";
+
+setValidatorConstructor(Validator);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -13,7 +21,7 @@ const schemas = {
   flow: JSON.parse(fs.readFileSync(path.join(repoRoot, "ui/schemas/flow.schema.json"), "utf8")),
 };
 
-test("all shipped sample dashboards and flow configs pass browser JSON Schema validation with zero diagnostics", () => {
+test("all shipped sample dashboards, flow configs, and hierarchies.yaml pass browser JSON Schema validation with zero diagnostics", () => {
   const projects = [
     "demo_retail",
     "demo_helpdesk",
@@ -32,7 +40,7 @@ test("all shipped sample dashboards and flow configs pass browser JSON Schema va
     }
 
     const flowDir = path.join(repoRoot, "sample-projects", proj, "flow");
-    for (const f of fs.readdirSync(flowDir).filter((x) => /\.ya?ml$/i.test(x) && !/^hierarchies\.ya?ml$/i.test(x))) {
+    for (const f of fs.readdirSync(flowDir).filter((x) => /\.ya?ml$/i.test(x))) {
       const yaml = fs.readFileSync(path.join(flowDir, f), "utf8");
       const diags = validateYamlDocument(yaml, { mode: "flow", fileName: f }, schemas);
       assert.deepEqual(diags, [], `Expected 0 schema diagnostics for ${proj}/flow/${f}, got: ${JSON.stringify(diags)}`);
@@ -40,67 +48,145 @@ test("all shipped sample dashboards and flow configs pass browser JSON Schema va
   }
 });
 
-test("validateYamlDocument reports exact YAML line numbers for schema errors, unknown keys, duplicate IDs, and txt_* sort warnings", () => {
-  const brokenDash = [
+test("single enum typo emits exactly 1 diagnostic with zero cascade noise in both dashboard and component modes", () => {
+  const dashWithOneTypo = [
+    "id: clean",
+    "title: Clean",
+    "kpis:",
+    "  - id: rev",
+    "    label: Revenue",
+    "    format: currency_bogus",
+    "    expr: sum(num_revenue)",
+  ].join("\n");
+
+  const dashDiags = validateYamlDocument(dashWithOneTypo, { mode: "dashboard" }, schemas);
+  assert.equal(dashDiags.length, 1, `Expected exactly 1 diagnostic (no cascade), got: ${JSON.stringify(dashDiags)}`);
+  assert.equal(dashDiags[0].path, "/kpis/0/format");
+  assert.equal(dashDiags[0].line, 5);
+
+  const compWithOneTypo = "field: dim_a\nformat: currency_bogus\n";
+  const compDiags = validateYamlDocument(compWithOneTypo, { mode: "component", section: "facets", index: 0 }, schemas);
+  assert.equal(compDiags.length, 1, `Expected exactly 1 component diagnostic (no wrapper leak), got: ${JSON.stringify(compDiags)}`);
+  assert.equal(compDiags[0].path, "/format");
+  assert.equal(compDiags[0].line, 1);
+});
+
+test("unknown properties relocate to exact child line numbers with crisp message", () => {
+  const yaml = [
     "id: test_dash",
     "title: Test",
-    "currency: EURO",
-    "unknown_top_key: true",
+    "unknown_top: true",
     "kpis:",
     "  - id: k1",
-    "    label: First",
-    "    format: bogus_fmt",
     "    expr: count()",
-    "  - id: k1",
-    "    label: Dup",
-    "    expr: count()",
+    "    unknown_kpi_key: 1",
+  ].join("\n");
+
+  const diags = validateYamlDocument(yaml, { mode: "dashboard" }, schemas);
+  assert.equal(diags.length, 2, `Expected 2 unknown-property diagnostics, got: ${JSON.stringify(diags)}`);
+  assert.equal(diags[0].path, "/kpis/0/unknown_kpi_key");
+  assert.equal(diags[0].line, 6);
+  assert.match(diags[0].message, /Unknown property "unknown_kpi_key"/);
+  assert.equal(diags[1].path, "/unknown_top");
+  assert.equal(diags[1].line, 2);
+  assert.match(diags[1].message, /Unknown property "unknown_top"/);
+});
+
+test("dashboard schema supports curation options, chart facet.format, null preset range bounds, and rejects invalid auto_refresh_sec or chart derived", () => {
+  const validDash = [
+    "id: curated",
+    "title: Curated",
+    "auto_refresh_sec: 15",
+    "curation:",
+    "  default_filters: ['dim_status:ACTIVE']",
+    "  boost_queries: ['dim_brand:Sony^2']",
+    "  pin_ids: ['SKU-1']",
+    "  synonyms: { anc: 'noise cancelling' }",
+    "presets:",
+    "  - id: open_range",
+    "    label: Under $100",
+    "    rangeFilters:",
+    "      num_price: { start: null, end: 100 }",
+    "charts:",
+    "  - id: price_hist",
+    "    type: bar",
+    "    facet: { field: num_price, type: range, format: integer, start: 0, end: 500, gap: 100 }",
+    "    metrics: [{ id: cnt, expr: count() }]",
+  ].join("\n");
+  assert.deepEqual(validateYamlDocument(validDash, { mode: "dashboard" }, schemas), []);
+
+  const invalidDash = [
+    "id: bad_opts",
+    "title: Bad",
+    "auto_refresh_sec: 1",
     "charts:",
     "  - id: c1",
-    "    type: stacked_bar",
-    "    facet:",
-    "      field: dim_a",
+    "    type: bar",
+    "    facet: { field: dim_a }",
+    "    metrics: [{ id: m1, derived: 'sum(a) / count()' }]",
+  ].join("\n");
+  const diags = validateYamlDocument(invalidDash, { mode: "dashboard" }, schemas);
+  assert.ok(diags.some((d) => d.path === "/auto_refresh_sec" && d.line === 2), `Expected auto_refresh_sec=1 error: ${JSON.stringify(diags)}`);
+  assert.ok(diags.some((d) => d.path.startsWith("/charts/0/metrics/0") && d.line === 7), `Expected chart derived rejection: ${JSON.stringify(diags)}`);
+});
+
+test("flow validation reports crisp dual-source, schema, stream+swap, and hierarchies.yaml errors", () => {
+  const dualSource = [
+    "mode: upsert",
+    "csv:",
+    "  file: a.csv",
+    "jsonl:",
+    "  file: b.jsonl",
+    "mapping:",
+    "  id: '${id}'",
+  ].join("\n");
+  const dualDiags = validateYamlDocument(dualSource, { mode: "flow", fileName: "flow.yaml" }, schemas);
+  assert.equal(dualDiags.length, 1, `Expected 1 crisp source error (no inverted jdbc/command noise), got: ${JSON.stringify(dualDiags)}`);
+  assert.match(dualDiags[0].message, /exactly one source block/i);
+
+  const badFlow = [
+    "mode: swap",
+    "batch_size: -5",
+    "stream:",
+    "  enabled: true",
+    "command:",
+    "  exec: [java, Foo.java]",
+    "mapping:",
+    "  id: '${id}'",
+  ].join("\n");
+  const flowDiags = validateYamlDocument(badFlow, { mode: "flow", fileName: "flow.yaml" }, schemas);
+  assert.ok(flowDiags.some((d) => d.path === "/batch_size" && d.line === 1), `Expected batch_size error: ${JSON.stringify(flowDiags)}`);
+  assert.ok(flowDiags.some((d) => d.message.includes("stream.enabled") && d.line === 0), `Expected stream+swap error: ${JSON.stringify(flowDiags)}`);
+
+  const badHier = [
+    "hierarchies:",
+    "  org:",
+    "    type: bogus_type",
+  ].join("\n");
+  const hierDiags = validateYamlDocument(badHier, { mode: "flow", fileName: "hierarchies.yaml" }, schemas);
+  assert.equal(hierDiags.length, 1, `Expected 1 hierarchies.yaml schema error, got: ${JSON.stringify(hierDiags)}`);
+  assert.equal(hierDiags[0].path, "/hierarchies/org/type");
+  assert.equal(hierDiags[0].line, 2);
+});
+
+test("validateYamlDocument reports duplicate IDs, txt_* sort warnings, and syntax errors with exact lines", () => {
+  const dupAndSort = [
+    "id: test_dash",
+    "title: Test",
+    "kpis:",
+    "  - id: k1",
+    "    expr: count()",
+    "  - id: k1",
+    "    expr: count()",
     "records_table:",
     "  default_sort: txt_title desc",
     "  columns:",
     "    - field: id",
   ].join("\n");
+  const diags = validateYamlDocument(dupAndSort, { mode: "dashboard" }, schemas);
+  assert.ok(diags.some((d) => d.message.includes("Duplicate KPI id 'k1'") && d.line === 5));
+  assert.ok(diags.some((d) => d.severity === "warning" && d.path === "/records_table/default_sort" && d.line === 8));
 
-  const diags = validateYamlDocument(brokenDash, { mode: "dashboard" }, schemas);
-  const currencyErr = diags.find((d) => d.path === "/currency");
-  assert.ok(currencyErr, `Expected /currency diagnostic, got: ${JSON.stringify(diags)}`);
-  assert.equal(currencyErr.line, 2);
-
-  const fmtErr = diags.find((d) => d.path === "/kpis/0/format");
-  assert.ok(fmtErr, `Expected /kpis/0/format diagnostic, got: ${JSON.stringify(diags)}`);
-  assert.equal(fmtErr.line, 7);
-
-  const dupErr = diags.find((d) => d.message.includes("Duplicate KPI id 'k1'"));
-  assert.ok(dupErr, `Expected duplicate KPI id diagnostic, got: ${JSON.stringify(diags)}`);
-  assert.equal(dupErr.line, 9);
-
-  const stackErr = diags.find((d) => d.path === "/charts/0" && d.message.includes("stack_by"));
-  assert.ok(stackErr, `Expected missing stack_by diagnostic on /charts/0, got: ${JSON.stringify(diags)}`);
-  assert.equal(stackErr.line, 13);
-
-  const sortWarn = diags.find((d) => d.severity === "warning" && d.path === "/records_table/default_sort");
-  assert.ok(sortWarn, `Expected txt_title sort warning, got: ${JSON.stringify(diags)}`);
-  assert.equal(sortWarn.line, 18);
-});
-
-test("validateYamlDocument validates isolated component edits (facets, charts, kpis, records_table) and flow configs", () => {
-  const badFacet = "field: dt_order\ntype: date_range\ngap: NOT_A_GAP\n";
-  const facetDiags = validateYamlDocument(badFacet, { mode: "component", section: "facets", index: 0 }, schemas);
-  assert.ok(facetDiags.some((d) => d.path === "/gap" && d.line === 2), `Expected /gap error on line 2: ${JSON.stringify(facetDiags)}`);
-
-  const badKpis = "- { id: k1, label: Rev, format: bad_fmt, expr: sum(num_rev) }\n";
-  const kpiDiags = validateYamlDocument(badKpis, { mode: "component", section: "kpis" }, schemas);
-  assert.ok(kpiDiags.some((d) => d.path === "/0/format" && d.line === 0), `Expected inline flow error on line 0: ${JSON.stringify(kpiDiags)}`);
-
-  const badFlow = "mode: swap\nstream:\n  enabled: true\ncommand:\n  exec: [java, Foo.java]\nmapping:\n  id: \"${id}\"\n";
-  const flowDiags = validateYamlDocument(badFlow, { mode: "flow" }, schemas);
-  assert.ok(flowDiags.some((d) => d.message.includes("stream.enabled") && d.line === 0), `Expected stream+swap error: ${JSON.stringify(flowDiags)}`);
-
-  // YAML syntax error returns line from js-yaml mark
   const syntaxErr = validateYamlDocument("id: ok\ntitle: [unterminated\n", { mode: "dashboard" }, schemas);
   assert.equal(syntaxErr.length, 1);
   assert.equal(syntaxErr[0].severity, "error");

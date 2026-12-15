@@ -215,15 +215,22 @@ val distBundle by tasks.registering {
             into(uiDest)
         }
 
-        // 6. Seed sample projects (preserving any existing ingested data/index inside dist!)
+        // 6. Seed sample projects (preserving any existing ingested/swapped slot inside dist!)
         val demoSrc = layout.projectDirectory.dir("sample-projects").asFile
         demoSrc.listFiles { f -> f.isDirectory }?.forEach { proj ->
             val targetProj = projectsDir.resolve(proj.name)
+            val dataDir = targetProj.resolve("data")
+            val hasOtherActiveSlot = dataDir.resolve("slot_b/core.properties").exists() ||
+                dataDir.resolve("core.properties").exists()
             copy {
-                from(proj)
+                from(proj) {
+                    if (hasOtherActiveSlot) {
+                        exclude("data/slot_a/core.properties")
+                    }
+                }
                 into(targetProj)
             }
-            targetProj.resolve("data").mkdirs()
+            dataDir.mkdirs()
             targetProj.resolve("flow").mkdirs()
             targetProj.resolve("dashboards").mkdirs()
         }
@@ -246,17 +253,24 @@ val distZip by tasks.registering(Zip::class) {
     archiveVersion.set(project.version.toString())
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     into("facetdash") {
+        // Package engine/ + LICENSE + NOTICE from distRoot, excluding mutable projects/ & runtime logs
         from(distRoot) {
             exclude("engine/runtime/pids/**")
             exclude("engine/solr/server/logs/**")
-            exclude("projects/*/data/index/**")
-            exclude("projects/*/data/slot_*/index/**")
-            exclude("projects/*/data/.watermark*")
-            exclude("projects/*/flow/sources/*.csv")
-            exclude("projects/*/flow/sources/*.db")
-            exclude("projects/*/flow/sources/*.mv.db")
-            exclude("projects/*/flow/sources/*.trace.db")
-            exclude("projects/*/flow/drivers/*.jar")
+            exclude("projects/**")
+        }
+        // Always package pristine sample-projects/ (never mutated test/swap slots like slot_b/core.properties)
+        from(layout.projectDirectory.dir("sample-projects")) {
+            into("projects")
+            exclude("*/data/index/**")
+            exclude("*/data/slot_*/index/**")
+            exclude("*/data/slot_b/**")
+            exclude("*/data/.watermark*")
+            exclude("*/flow/sources/*.csv")
+            exclude("*/flow/sources/*.db")
+            exclude("*/flow/sources/*.mv.db")
+            exclude("*/flow/sources/*.trace.db")
+            exclude("*/flow/drivers/*.jar")
         }
     }
 }

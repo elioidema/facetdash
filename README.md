@@ -11,7 +11,7 @@ FacetDash bridges the gap between raw search engines and heavyweight BI stacks. 
 ## Contents
 - [Design Philosophy & Scope](#design-philosophy--scope)
 - [Quick Start (2 Minutes)](#quick-start-2-minutes)
-- [Included Sample Projects](#included-sample-projects)
+- [Built-In Sample Projects (`flow generate`)](#built-in-sample-projects-flow-generate)
 - [Portable Two-Folder Architecture & Configuration](#portable-two-folder-architecture--configuration)
 - [Interactive Exploration, Multi-Fact Analytics & Lightweight YAML Editing](#interactive-exploration-multi-fact-analytics--lightweight-yaml-editing)
 - [Loading Data & the `flow` Utility](#loading-data--the-flow-utility)
@@ -149,7 +149,7 @@ expose_flow_yaml: false     # opt-in ONLY on trusted localhost (also requires Je
 ```
 
 Override per launch without editing `config.yaml`:
-- **Environment variables (Linux/macOS & Windows):** `PORT`, `HEAP`, `FACETDASH_PROJECTS_DIR` (e.g. `PORT=8081 HEAP=1g ./engine/bin/start.sh`). `stop.sh`, `stop.cmd`/`stop.ps1`, and `flow.sh`/`flow.cmd` also honor `PORT` (and `stop.sh <port>` / `stop.cmd -Port <port>` accept an explicit port).
+- **Environment variables (Linux/macOS & Windows):** `PORT`, `HEAP`, `FACETDASH_PROJECTS_DIR` (e.g. `PORT=8081 HEAP=1g ./engine/bin/start.sh`), plus `FACETDASH_SOLR_USER` / `FACETDASH_SOLR_PASS` (automatically forwarded to `SOLR_AUTH_TYPE=basic` when starting Solr with `security.json`). `stop.sh`, `stop.cmd`/`stop.ps1`, and `flow.sh`/`flow.cmd` also honor `PORT` (and `stop.sh <port>` / `stop.cmd -Port <port>` accept an explicit port).
 - **PowerShell parameters (`start.ps1` / `start.cmd`):** `-Port`, `-Heap`, `-ProjectsDir`, `-Foreground`.
 
 ---
@@ -157,8 +157,8 @@ Override per launch without editing `config.yaml`:
 ## Interactive Exploration, Multi-Fact Analytics & Lightweight YAML Editing
 
 ### Guided Search, Facets, Rollups & Visuals
-- **Guided Navigation**: Multi-select OR/AND `terms` facets, multi-select drill-down `hierarchy` facets, numeric `range` and `date_range` facets (with automatic dynamic date bounds when `start`/`end` are omitted), custom `Min`/`Max` and `From`/`To` pickers, server-side full-cardinality facet search (`searchable: true` via Solr `facet.contains`), inline metric bars, sort-order toggle (metric vs. count), per-facet clear icon, `"Show more"`, collapsed multi-select active refinement chips, and one-click **Presets** (`+ Save to Preset`).
-- **Smart Full-Text Search & Export**: `txt_*` and `dim_*` fields copy automatically into `_text_`; `edismax` searches configured text fields (`default_search.fields`) with **partial-word prefix matching** for plain alphabetic words of 4+ characters (e.g. `postgr` → `(postgr^2 OR postgr*)`, matching `PostgreSQL`), abortable prefix/refinement **typeahead**, YAML synonym curation (`curation.synonyms`), `<mark>` highlighting, **Record Inspector** modal, URL-synced state, manual Refresh + optional `auto_refresh_sec` polling, and **one-click CSV export** directly from Solr (up to 50,000 rows).
+- **Guided Navigation**: Multi-select OR/AND `terms` facets, multi-select drill-down `hierarchy` facets, numeric `range` and `date_range` facets (with automatic dynamic date bounds when `start`/`end` are omitted), custom `Min`/`Max` and `From`/`To` pickers with invalid-range feedback, server-side full-cardinality facet search (`searchable: true` via Solr `facet.contains`), inline metric bars, sort-order toggle (metric vs. count), per-facet clear icon, `"Show more"`, collapsed multi-select active refinement chips, responsive slide-over sidebar on screens below `960px`, and one-click **Presets** (`+ Save to Preset`).
+- **Smart Full-Text Search & Export**: `txt_*` and `dim_*` fields copy automatically into `_text_`; `edismax` searches configured text fields (`default_search.fields`) with **partial-word prefix matching** for plain alphabetic words of 4+ characters (e.g. `postgr` → `(postgr^2 OR postgr*)`, matching `PostgreSQL`), `/` global search shortcut, abortable prefix/refinement **typeahead**, YAML synonym curation (`curation.synonyms`), `<mark>` highlighting, **Record Inspector** modal with one-click **Copy JSON**, friendly 0-cores onboarding when `projects/` starts empty, URL-synced state, manual Refresh + optional `auto_refresh_sec` **Live · Ns** pause/resume pill (auto-pauses when hidden or editing YAML), and **one-click CSV export** directly from Solr (up to 50,000 rows).
 - **Real-Time Analytics & Localization**: KPI cards with automatic **`% of total`** share badges when filtered, dynamic entity **Rollups** (collapse orders → SKUs or line items → invoices via `rollup_id`), click-to-filter ECharts (`line`, `bar`, `horizontal_bar`, `pie`, `donut`, `stacked_bar`, `stacked_area`, dual-axis `yAxisIndex`, plus `- type: newline` row breaks), interactive **2D Pivot Cross-Tab heatmaps** (supporting negative shading), configurable **currency & locale**, and **English / Dutch (`en` / `nl`) UI localization**.
 
 ![SKU Rollup, Donut Chart, Horizontal Bar, and 2D Heatmap Matrix](site/assets/brand-deep-dive.png)
@@ -188,7 +188,7 @@ Click the **pencil icon** on any dashboard component (KPIs, facet, chart, pivot,
 
 ![Lightweight YAML Drawer with Contextual Autocomplete and Inline Section Add](site/assets/yaml-editor.png)
 
-- **Contextual Autocomplete (Options & Indexed Fields)**: Keyboard-navigable dropdown (`↑`/`↓`, `Enter`/`Tab`, `Esc`) suggests fixed option values (`currency`, `format`, `metric_format`, `type`, `multi_select`, `sort_by`, `language`, `locale`, `gap`, booleans) and live indexed Solr fields discovered from `/admin/luke` (`field:`, `fields:`, `sum(...)`/`avg(...)`/`distinct(...)`, `default_sort:`, preset filter maps), tagged with `dim` / `hier` / `num` / `date` / `text` / `key` badges.
+- **Live Schema Linting, Highlighting & Autocomplete**: Powered by a lazy-loaded offline CodeMirror 6 bundle (0 KiB startup cost for read-only viewers) with YAML/JSON syntax highlighting, code folding, undo/redo, live red/amber Draft-07 JSON Schema lint squiggles (shared with `flow validate`), and a keyboard-navigable dropdown (`↑`/`↓`, `Enter`/`Tab`, `Esc`) suggesting fixed options (`currency`, `format`, `metric_format`, `type`, `multi_select`, `sort_by`, `language`, `locale`, `gap`, booleans) and live indexed Solr fields discovered from `/admin/luke` (`dim` / `hier` / `num` / `date` / `text` / `key` badges).
 - **Inline `+` Section Buttons**: A compact `+` icon appears at the end of list sections (`kpis`, `facets`, `charts`, `pivots`, `presets`, `records_table.columns`) to append ready-to-edit templates wired to your project's fields.
 - **Fast Live Iteration & Save to Disk**: Valid edits apply live on close (`Esc`, backdrop click, or `Ctrl+Enter`), or click **`Discard`** to cancel. In **Dashboard YAML**, use **`Reset`**, **`Download YAML`**, or **`Save to File`** directly back to disk (Chrome/Edge File System Access API), protected by an unsaved-changes (`isDirty`) confirmation guard before switching projects/dashboards or leaving the tab.
 - **Ingestion YAML (`flow/*.yaml`) Blocked Over HTTP by Default**: For safety on shared networks, `/projects/<name>/flow/` returns `403` and is hidden from the UI (`expose_flow_yaml: false`). On trusted single-user localhost setups only, you may opt in by setting `expose_flow_yaml: true` in `engine/config.yaml` and uncommenting Rule 2 in `engine/solr/server/contexts/projects-jetty-context.xml`.
@@ -207,8 +207,9 @@ During batch loads, `flow` strips UTF-8 BOMs automatically, reports exact CSV li
 .\engine\bin\flow.cmd init my_project
 
 # 2. Configure projects/my_project/flow/flow.yaml (see Source Blocks in Reference below)
-# 3. Validate flow config(s), hierarchies, sources, expressions, transforms, and dashboards
+# 3. Validate config, schemas, sources & dashboards, and preview mapped docs offline
 .\engine\bin\flow.cmd validate my_project
+.\engine\bin\flow.cmd run my_project --dry-run --limit 5
 
 # 4. Stream-load into Solr (supports zero-downtime mode: swap)
 .\engine\bin\flow.cmd run my_project
@@ -330,7 +331,7 @@ curl -sfH "Authorization: Bearer $API_TOKEN" "https://api.example.com/v1/orders"
   | jq -c '.items[]' \
   | ./engine/bin/flow.sh run my_project --stdin
 
-# Stream an SSE feed with 2-second near-real-time softCommit (Ctrl+C flushes & hard-commits)
+# Stream an SSE feed with 2-second near-real-time softCommit (scaffold demo_wikimedia_live first via `flow generate`)
 curl -sN -H "User-Agent: FacetDash/0.1" "https://stream.wikimedia.org/v2/stream/recentchange" \
   | sed -n 's/^data: //p' \
   | ./engine/bin/flow.sh run demo_wikimedia_live --stdin --stream --flush-ms 2000
@@ -420,13 +421,13 @@ Invoke via `./engine/bin/flow.sh` (Linux/macOS) or `.\engine\bin\flow.cmd` (Wind
 | `flow reload <project>` | Safely unload and reload an on-disk project core in a running Solr instance without restarting the engine |
 | `flow stats <project>` | Show live Solr doc count, disk size, segment count, and dashboards |
 | `flow optimize <project> [--segments 4]` | Merge Lucene segments to shrink index footprint after a bulk load |
-| `flow generate <project> [flags]` | Generate synthetic demo data (+ flow config & localized dashboard if new) |
+| `flow generate <project> [flags]` | Scaffold a built-in sample project (+ synthetic CSV or runnable JDBC/Wikimedia source scripts & dashboard) |
 | `flow bench <project> [--iterations 25]` | Run schema-aware faceted analytics latency benchmark (cold, p50, p95, QTime50) |
 
 **`flow generate` flags:**
-- `--rows <N>`: Number of rows to generate *(default: `5000000`; `finance` actuals default: `36000`)*.
-- `--industry <name>`: `retail` *(default)*, `helpdesk`, `website`, or `finance`.
-- `--language <code>`: Dataset and scaffolded dashboard language: `en` *(default)* or `nl` *(defaults to `EUR`)*.
+- `--rows <N>`: Number of rows to generate for CSV industries *(default: `5000000`; `finance` actuals default: `36000`)*.
+- `--industry <name>`: `retail` *(default)*, `helpdesk`, `website`, `finance`, `wikimedia`, or `jdbc` *(inferred automatically for `demo_*` project names)*.
+- `--language <code>`: Dataset and scaffolded dashboard language: `en` *(default)* or `nl` *(defaults to `EUR`; applies to CSV industries)*.
 - `--output <path>`: Write CSV to a custom path *(skips automatic project scaffolding)*.
 
 **`flow run` flags:**
@@ -570,7 +571,7 @@ By default, FacetDash runs on `localhost:8080` without authentication (ideal for
 
 When exposing FacetDash to a trusted team network (see [SECURITY.md](SECURITY.md)):
 1. Place FacetDash behind a **reverse proxy** with TLS and authentication.
-2. Enable Solr read-only authentication by copying `engine/runtime/security.json.example` to `engine/runtime/security.json` and replacing the sample admin password hash. This permits read-only `/query`, `/admin/luke`, and `/admin/cores?action=STATUS` while requiring HTTP BasicAuth for `/update` and admin mutations. Pass credentials to `flow` via `--solr-user` / `--solr-pass` or `FACETDASH_SOLR_USER` / `FACETDASH_SOLR_PASS`.
+2. Enable Solr read-only authentication by copying `engine/runtime/security.json.example` to `engine/runtime/security.json` and replacing the sample admin password hash. This permits read-only `/query`, `/admin/luke`, and `/admin/cores?action=STATUS` while requiring HTTP BasicAuth for `/update`, `/admin/info/system`, and admin mutations. Set `FACETDASH_SOLR_USER` and `FACETDASH_SOLR_PASS` (automatically forwarded by `start.sh`/`start.ps1` and used by `flow`, or pass `--solr-user` / `--solr-pass`).
 3. Keep `expose_flow_yaml: false` and Rule 2 disabled in `projects-jetty-context.xml` so JDBC URLs, queries, and command arguments are never exposed over HTTP.
 
 </details>

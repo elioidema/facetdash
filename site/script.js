@@ -75,12 +75,13 @@ function fallbackCopyText(text) {
 
 document.querySelectorAll("[data-copy-btn]").forEach((btn) => {
   const origLabel = btn.dataset.copyLabel || btn.textContent;
+  const copiedLabel = btn.dataset.copiedLabel || "Copied!";
   btn.dataset.copyLabel = origLabel;
   let resetTimer = null;
 
   const markCopied = () => {
     clearTimeout(resetTimer);
-    btn.textContent = "Copied!";
+    btn.textContent = copiedLabel;
     resetTimer = setTimeout(() => {
       btn.textContent = origLabel;
       resetTimer = null;

@@ -17,12 +17,12 @@
     <rect x="24" y="88" width="172" height="30" rx="8" fill="#fef3c7"/>
     <rect x="24" y="106" width="172" height="12" fill="#fef3c7"/>
     <line x1="24" y1="118" x2="196" y2="118" stroke="#ebd38c"/>
-    <text x="110" y="108" fill="#92400e" font-size="12.5" font-weight="700" text-anchor="middle">Web Browser</text>
+    <text x="110" y="108" fill="#92400e" font-size="12.5" font-weight="700" text-anchor="middle">Your Browser</text>
     <text x="110" y="142" fill="#1c1917" font-size="12" font-weight="600" text-anchor="middle">localhost:8080</text>
-    <text x="110" y="164" fill="#57534e" font-size="11" text-anchor="middle">Zero-build ESM UI</text>
-    <text x="110" y="182" fill="#57534e" font-size="11" text-anchor="middle">Preact + ECharts + YAML</text>
-    <text x="110" y="200" fill="#57534e" font-size="11" text-anchor="middle">Lightweight YAML drawer</text>
-    <text x="110" y="232" fill="#78716c" font-size="10.5" text-anchor="middle">Same-origin (no CORS)</text>
+    <text x="110" y="164" fill="#57534e" font-size="11" text-anchor="middle">Search &amp; clickable filters</text>
+    <text x="110" y="182" fill="#57534e" font-size="11" text-anchor="middle">Charts, KPIs &amp; heatmaps</text>
+    <text x="110" y="200" fill="#57534e" font-size="11" text-anchor="middle">Live YAML editor drawer</text>
+    <text x="110" y="232" fill="#78716c" font-size="10.5" text-anchor="middle">Works offline</text>
   </g>
 
   <!-- Folder 1: engine/ -->
@@ -31,30 +31,30 @@
     <rect x="244" y="32" width="346" height="34" rx="9" fill="#fef08a"/>
     <rect x="244" y="54" width="346" height="12" fill="#fef08a"/>
     <line x1="244" y1="66" x2="590" y2="66" stroke="#eab308" stroke-width="1.2"/>
-    <text x="262" y="54" fill="#1c1917" font-size="13" font-weight="700">engine/  (Runtime &amp; Dependencies)</text>
+    <text x="262" y="54" fill="#1c1917" font-size="13" font-weight="700">engine/  (App &amp; Search Engine)</text>
   </g>
 
-  <!-- Single Jetty Server inside engine/ -->
+  <!-- Single Local Server inside engine/ -->
   <rect x="262" y="82" width="310" height="168" rx="8" fill="#fffdf6" stroke="#ebe2c9" stroke-width="1.2"/>
-  <text x="276" y="103" fill="#1c1917" font-size="12" font-weight="700">Single Jetty Server (port 8080 · JDK 21)</text>
+  <text x="276" y="103" fill="#1c1917" font-size="12" font-weight="700">Single Local Process (Java 21 · port 8080)</text>
 
   <rect x="276" y="116" width="282" height="34" rx="6" fill="#eff6ff" stroke="#bfdbfe"/>
   <text x="288" y="137" fill="#1d4ed8" font-size="11.5" font-weight="700">/</text>
-  <text x="348" y="137" fill="#1c1917" font-size="11.5">Static UI  (engine/ui/)</text>
+  <text x="348" y="137" fill="#1c1917" font-size="11.5">Web Explorer UI</text>
 
   <rect x="276" y="158" width="282" height="34" rx="6" fill="#fef3c7" stroke="#fcd34d"/>
   <text x="288" y="179" fill="#92400e" font-size="11.5" font-weight="700">/solr</text>
-  <text x="348" y="179" fill="#1c1917" font-size="11.5">Apache Solr 9.11 (JSON Facets)</text>
+  <text x="348" y="179" fill="#1c1917" font-size="11.5">Apache Solr Search &amp; Facets</text>
 
   <rect x="276" y="200" width="282" height="34" rx="6" fill="#ecfdf5" stroke="#a7f3d0"/>
   <text x="288" y="221" fill="#047857" font-size="11.5" font-weight="700">/projects</text>
-  <text x="348" y="221" fill="#1c1917" font-size="11.2">Read-only dashboards/ YAML</text>
+  <text x="348" y="221" fill="#1c1917" font-size="11.2">Read-only Dashboard Files</text>
 
-  <!-- Flow CLI inside engine/ -->
+  <!-- Flow Loader inside engine/ -->
   <rect x="262" y="264" width="310" height="78" rx="8" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.2"/>
-  <text x="276" y="286" fill="#92400e" font-size="12" font-weight="700">flow CLI  (facetdash-flow.jar)</text>
-  <text x="276" y="305" fill="#57534e" font-size="11">CSV · JSONL · JDBC · stdin / command:</text>
-  <text x="276" y="323" fill="#78716c" font-size="10.5">swap / replace_fact · drivers/ · validate</text>
+  <text x="276" y="286" fill="#92400e" font-size="12" font-weight="700">flow Loader  (built-in CLI)</text>
+  <text x="276" y="305" fill="#57534e" font-size="11">Loads CSV, JSON, SQL, or live streams</text>
+  <text x="276" y="323" fill="#78716c" font-size="10.5">Validate · Dry-run preview · Zero-downtime reload</text>
 
   <!-- Folder 2: projects/ -->
   <g>
@@ -62,24 +62,24 @@
     <rect x="642" y="32" width="294" height="34" rx="9" fill="#f5efe0"/>
     <rect x="642" y="54" width="294" height="12" fill="#f5efe0"/>
     <line x1="642" y1="66" x2="936" y2="66" stroke="#d6cbb0" stroke-width="1.2"/>
-    <text x="660" y="54" fill="#1c1917" font-size="13" font-weight="700">projects/&lt;name&gt;/  (User Data)</text>
+    <text x="660" y="54" fill="#1c1917" font-size="13" font-weight="700">projects/&lt;name&gt;/  (Your Project)</text>
   </g>
 
   <!-- 3 User Project Subfolders -->
   <rect x="660" y="82" width="258" height="74" rx="7" fill="#fffdf6" stroke="#ebe2c9"/>
   <text x="676" y="103" fill="#1c1917" font-size="12.5" font-weight="700">data/</text>
-  <text x="676" y="121" fill="#57534e" font-size="11">Solr core index + off-heap DocValues</text>
-  <text x="676" y="138" fill="#78716c" font-size="10.5">slot_a / slot_b · .watermark</text>
+  <text x="676" y="121" fill="#57534e" font-size="11">Indexed data for instant queries</text>
+  <text x="676" y="138" fill="#78716c" font-size="10.5">Self-contained &amp; rebuildable</text>
 
   <rect x="660" y="172" width="258" height="74" rx="7" fill="#ecfdf5" stroke="#a7f3d0"/>
   <text x="676" y="193" fill="#065f46" font-size="12.5" font-weight="700">dashboards/</text>
-  <text x="676" y="211" fill="#047857" font-size="11">YAML / JSON dashboard definitions</text>
-  <text x="676" y="228" fill="#059669" font-size="10.5">KPIs · facets · charts · 2D pivots</text>
+  <text x="676" y="211" fill="#047857" font-size="11">Plain YAML dashboard files</text>
+  <text x="676" y="228" fill="#059669" font-size="10.5">KPIs · Filters · Charts · Heatmaps</text>
 
   <rect x="660" y="262" width="258" height="80" rx="7" fill="#fffbeb" stroke="#fcd34d"/>
   <text x="676" y="283" fill="#92400e" font-size="12.5" font-weight="700">flow/</text>
-  <text x="676" y="301" fill="#57534e" font-size="11">flow/*.yaml · hierarchies.yaml</text>
-  <text x="676" y="319" fill="#78716c" font-size="10.5">sources/ · drivers/ · optional RowTransform</text>
+  <text x="676" y="301" fill="#57534e" font-size="11">Data mapping &amp; hierarchy rules</text>
+  <text x="676" y="319" fill="#78716c" font-size="10.5">Kept private (never served over HTTP)</text>
 
   <!-- Arrows -->
   <path d="M 196 133 L 272 133" fill="none" stroke="#b45309" stroke-width="1.8" marker-end="url(#arrow-amber)" marker-start="url(#arrow-amber)"/>

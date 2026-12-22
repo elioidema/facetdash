@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FacetDash — Snel, draagbaar zoeken &amp; visuele analyses</title>
+  <meta name="description" content="Verken miljoenen rijen visueel vanuit één map op je laptop. Direct zoeken, klikbare filters, interactieve grafieken en leesbare dashboards — gratis en open-source." />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
+  <meta name="theme-color" content="#fff3b8" />
+  <link rel="canonical" href="https://facetda.sh/nl/" />
+  <link rel="alternate" hreflang="en" href="https://facetda.sh/" />
+  <link rel="alternate" hreflang="nl" href="https://facetda.sh/nl/" />
+  <link rel="alternate" hreflang="x-default" href="https://facetda.sh/" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="FacetDash" />
+  <meta property="og:locale" content="nl_NL" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta property="og:title" content="FacetDash — Snel, draagbaar zoeken &amp; visuele analyses" />
+  <meta property="og:description" content="Verken miljoenen rijen visueel vanuit één map op je laptop. Direct zoeken, klikbare filters, grafieken en kruistabellen zonder serverbeheer." />
+  <meta property="og:url" content="https://facetda.sh/nl/" />
+  <meta property="og:image" content="https://facetda.sh/assets/sales-explorer.png" />
+  <meta property="og:image:width" content="2160" />
+  <meta property="og:image:height" content="1380" />
+  <meta property="og:image:alt" content="FacetDash Explorer met klikbare filters, KPI-kaarten, interactieve grafieken en een kruistabel" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="FacetDash — Snel, draagbaar zoeken &amp; visuele analyses" />
+  <meta name="twitter:description" content="Verken miljoenen rijen visueel vanuit één map op je laptop. Gratis, open-source en werkt volledig offline." />
+  <meta name="twitter:image" content="https://facetda.sh/assets/sales-explorer.png" />
+  <meta name="twitter:image:alt" content="FacetDash Explorer dashboard schermafbeelding" />
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+
+  <!-- Structured Data: SoftwareApplication + FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "FacetDash",
+        "url": "https://facetda.sh/nl/",
+        "inLanguage": "nl",
+        "applicationCategory": "BusinessApplication",
+        "applicationSubCategory": "Faceted Search & Visual Analytics Workbench",
+        "operatingSystem": "Windows, Linux, macOS",
+        "softwareRequirements": "Java 21 (JDK 21)",
+        "downloadUrl": "https://github.com/elioidema/facetdash/releases/latest",
+        "codeRepository": "https://github.com/elioidema/facetdash",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "description": "Gratis, open-source zoek- en analyse-app die draait vanuit één draagbare map op Windows, Mac en Linux.",
+        "screenshot": [
+          "https://facetda.sh/assets/sales-explorer.png",
+          "https://facetda.sh/assets/finance-multifact.png",
+          "https://facetda.sh/assets/wikimedia-live.png",
+          "https://facetda.sh/assets/jdbc-store.png",
+          "https://facetda.sh/assets/yaml-editor.png",
+          "https://facetda.sh/assets/helpdesk-nl.png",
+          "https://facetda.sh/assets/brand-deep-dive.png"
+        ],
+        "featureList": [
+          "Direct zoeken op trefwoorden, klikbare filters, hiërarchieën, KPI's, interactieve grafieken en kruistabellen",
+          "Werkt volledig offline vanuit één draagbare map op Windows, macOS en Linux met alleen Java 21",
+          "Leesbare YAML-dashboards met live bewerken in de browser, automatisch aanvullen en directe validatie",
+          "Laadt CSV, JSON, SQL-databases en live datastreams zonder losse serverinfrastructuur",
+          "Combineer meerdere datasets op verschillend detailniveau (zoals dagelijkse realisatie en maandbudgetten) in één overzicht"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Wat moet ik installeren?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Alleen Java 21 (JDK 21). Download het nieuwste zip-bestand van GitHub Releases, pak het uit en start start.sh of start.cmd. Je hoeft geen Docker, Python, Node.js of losse database-server in te richten."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Hoe verschilt FacetDash van BI-tools zoals Metabase, Superset of Kibana?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "FacetDash combineert de snelheid van een zoekmachine met visuele analyses in één draagbare map. In plaats van een database, webserver en cloudaccounts te beheren, verken je miljoenen rijen met klikbare filters, zoeken op woorddelen, grafieken en kruistabellen — allemaal vastgelegd in gewone tekstbestanden die je eenvoudig kopieert of in Git zet."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Welke databronnen worden ondersteund?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Laad CSV-bestanden, JSON-bestanden, SQL-databases (PostgreSQL, MySQL, DuckDB, SQLite, H2 en meer) of live datastreams met de ingebouwde lader. Gebruik je al Python, DuckDB of SQL voor databewerking? Stuur schone JSON rechtstreeks door — zware datapijplijnen blijven gewoon in je vertrouwde tools."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Kan ik verschillende datasets combineren, zoals realisatie en budget?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ja. Je kunt dagelijkse boekingen naast maandelijkse afdelingsbudgetten in hetzelfde project laden. FacetDash lijnt gedeelde datums en organisatieniveaus automatisch uit, houdt budgettotalen intact wanneer je filtert op een leverancier, en laat je één dataset verversen zonder de andere aan te raken."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Wat wil FacetDash bewust niet zijn?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "FacetDash is gemaakt voor snel lokaal verkennen, projecten delen als map en kleine vertrouwde teams (achter een reverse proxy bij gedeeld netwerkgebruik). Het is geen enterprise BI-pakket met rechtenmatrices of geplande PDF-mailings, geen ETL-orchestrator en geen primaire database. Lees MANIFESTO.md voor alle uitgangspunten."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is FacetDash gratis en open-source?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ja. FacetDash is gratis open-source software onder de Apache License 2.0 op GitHub. Download een kant-en-klare release-zip of bouw het zelf met Java 21."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="logo" href="./">
+        <img src="../favicon.svg" alt="FacetDash logo" width="26" height="26" />
+        <span>FacetDash</span>
+      </a>
+      <nav class="nav-links" aria-label="Hoofdnavigatie">
+        <a class="hide-sm" href="#overview">Waarom FacetDash</a>
+        <a class="hide-sm" href="#samples">Voorbeelden</a>
+        <a class="hide-sm" href="#quickstart">Snel starten</a>
+        <a class="hide-sm" href="#benchmarks">Snelheid</a>
+        <a class="hide-sm" href="#faq">FAQ</a>
+        <a href="https://github.com/elioidema/facetdash/releases" target="_blank" rel="noopener">Download</a>
+        <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub ↗</a>
+        <span class="lang-switch" aria-label="Taal">
+          <a href="../" lang="en" hreflang="en">EN</a>
+          <span class="lang-active" aria-current="page">NL</span>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero sun-hero">
+      <div class="container">
+        <h1>Verken miljoenen rijen visueel — vanuit één map op je laptop.</h1>
+        <p class="hero-sub">
+          FacetDash combineert razendsnel zoeken en klikbare filters met interactieve grafieken
+          en kruistabellen. Geen servers om te beheren, geen cloudaccounts — pak het uit, laad je data
+          en deel een compleet project door één map te kopiëren.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/elioidema/facetdash/releases/latest" target="_blank" rel="noopener">Download nieuwste release</a>
+          <a class="btn btn-secondary" href="#quickstart">Probeer in 2 minuten</a>
+          <a class="btn btn-secondary" href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">Broncode op GitHub</a>
+        </div>
+
+        <div class="viewer" id="screenshots">
+          <div class="tabs" role="tablist" aria-label="Schermafbeeldingen van dashboards">
+            <button type="button" class="tab-btn active" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="true" tabindex="0" data-showcase-tab="explorer">Verkoopoverzicht</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-finance" aria-controls="panel-finance" aria-selected="false" tabindex="-1" data-showcase-tab="finance">Realisatie vs. budget</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-stream" aria-controls="panel-stream" aria-selected="false" tabindex="-1" data-showcase-tab="stream">Live stream</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-jdbc" aria-controls="panel-jdbc" aria-selected="false" tabindex="-1" data-showcase-tab="jdbc">SQL-database</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-editor" aria-controls="panel-editor" aria-selected="false" tabindex="-1" data-showcase-tab="editor">Live YAML-editor</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-helpdesk" aria-controls="panel-helpdesk" aria-selected="false" tabindex="-1" data-showcase-tab="helpdesk">Nederlands &amp; zoeken</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-rollups" aria-controls="panel-rollups" aria-selected="false" tabindex="-1" data-showcase-tab="rollups">Productgroepering</button>
+          </div>
+
+          <div class="showcase-panel active" role="tabpanel" id="panel-explorer" aria-labelledby="tab-explorer" data-showcase-panel="explorer">
+            <figure class="shot">
+              <img src="../assets/sales-explorer.png" width="2160" height="1380" fetchpriority="high" decoding="async" alt="FacetDash Verkoopoverzicht met klikbare filters, opgeslagen presets, KPI-kaarten, grafieken en een kruistabel" />
+              <figcaption>Klik op elk filter, elke staaf of elke cel in de kruistabel om direct door miljoenen rijen te snijden en KPI-aandelen live te zien bijwerken.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-finance" aria-labelledby="tab-finance" data-showcase-panel="finance">
+            <figure class="shot">
+              <img src="../assets/finance-multifact.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Dashboard voor realisatie versus maandbudget met afwijkings-KPI's en organisatiehiërarchie" />
+              <figcaption><strong>Vergelijk verschillende detailniveaus:</strong> dagelijkse uitgaven naast maandelijkse afdelingsbudgetten in één dashboard, met slimme afwijkingen en automatische aggregaties.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-stream" aria-labelledby="tab-stream" data-showcase-panel="stream">
+            <figure class="shot">
+              <img src="../assets/wikimedia-live.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Live Wikipedia-bewerkingen dashboard met actieve wiki's, soorten bewerkingen en real-time updates" />
+              <figcaption><strong>Volg live datastreams in real-time:</strong> bekijk publieke Wikipedia-bewerkingen terwijl ze binnenkomen, met automatisch verversen en zonder API-sleutels.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-jdbc" aria-labelledby="tab-jdbc" data-showcase-panel="jdbc">
+            <figure class="shot">
+              <img src="../assets/jdbc-store.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Muziekwinkel SQL-dashboard met genre-hiërarchie, maandelijkse omzet, topartiesten en factuurgroepering" />
+              <figcaption><strong>Koppel direct aan SQL-databases:</strong> verken een relationele muziekwinkel met incrementele updates die alleen nieuwe rijen ophalen.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-editor" aria-labelledby="tab-editor" data-showcase-panel="editor">
+            <figure class="shot">
+              <img src="../assets/yaml-editor.png" width="2160" height="1380" loading="lazy" decoding="async" alt="In-browser YAML-editor met syntaxiskleuring, automatisch aanvullen en live foutcontrole" />
+              <figcaption><strong>Pas dashboards live aan in je browser:</strong> syntaxiskleuring, veldsuggesties, directe foutcontrole en rechtstreeks opslaan naar schijf.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-helpdesk" aria-labelledby="tab-helpdesk" data-showcase-panel="helpdesk">
+            <figure class="shot">
+              <img src="../assets/helpdesk-nl.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Nederlands helpdeskdashboard met zoeken op woorddelen dat PostgreSQL-tickets markeert" />
+              <figcaption><strong>Standaard in het Nederlands en Engels:</strong> wissel op elk moment van taal of valuta en vind tickets zelfs via woorddelen zoals “postgr”.</figcaption>
+            </figure>
+          </div>
+
+          <div class="showcase-panel" role="tabpanel" id="panel-rollups" aria-labelledby="tab-rollups" data-showcase-panel="rollups">
+            <figure class="shot">
+              <img src="../assets/brand-deep-dive.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Productgroepering die losse orderregels samenvoegt tot unieke producten met grafieken en matrix" />
+              <figcaption><strong>Wissel van perspectief met één klik:</strong> groepeer orderregels direct tot unieke producten of facturen zonder je brondata om te bouwen.</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="overview">
+      <div class="container">
+        <h2>Waarom FacetDash</h2>
+        <p class="section-intro">Gemaakt voor iedereen die snel visuele antwoorden uit data wil halen — zonder een zware BI-server of cloudplatform op te tuigen.</p>
+
+        <div class="plain-grid">
+          <div>
+            <h3>Zoek en filter direct door alles</h3>
+            <p>Combineer vrij zoeken, meervoudige filters, categorie-hiërarchieën, opgeslagen presets, interactieve grafieken en klikbare kruistabellen. Elke klik werkt de hele pagina in milliseconden bij.</p>
+          </div>
+
+          <div>
+            <h3>Eén map, geen server-gedoe</h3>
+            <p>Alles draait lokaal op Windows, Mac en Linux met alleen Java 21. Geen Docker, geen cloudaccounts en geen losse database om te onderhouden. Zip een projectmap om hem met een collega te delen.</p>
+          </div>
+
+          <div>
+            <h3>Dashboards die je in seconden aanpast</h3>
+            <p>Elk dashboard is een kort, leesbaar tekstbestand (YAML). Pas elke KPI, grafiek of filter live in je browser aan met syntaxiskleuring, automatisch aanvullen en directe validatie — en sla direct op.</p>
+          </div>
+
+          <div>
+            <h3>Laad schone data vanuit elke bron</h3>
+            <p>Laad CSV-bestanden, JSON, SQL-databases of live datastreams met de ingebouwde lader. Gebruik je al Python, DuckDB of SQL voor voorbewerking? Stuur schone data direct door en houd je eigen workflow.</p>
+          </div>
+
+          <div>
+            <h3>Vergelijk datasets naast elkaar</h3>
+            <p>Zet dagelijkse boekingen naast maandelijkse budgetten in één overzicht. Gedeelde datums en organisatieniveaus sluiten automatisch op elkaar aan, en je ververst één dataset zonder de andere aan te raken.</p>
+          </div>
+
+          <div>
+            <h3>Bewust compact en open-source</h3>
+            <p>FacetDash is gemaakt voor snel lokaal verkennen en kleine vertrouwde teams, niet als log enterprise BI-pakket of ETL-platform. Aangedreven door Apache Solr onder de motorkap, gratis en open-source.</p>
+          </div>
+        </div>
+
+        <p class="section-note">
+          Benieuwd naar onze principes en grenzen? Lees <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> of bekijk de uitgebreide technische handleiding in de <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">README</a>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section section-warm" id="samples">
+      <div class="container">
+        <h2>Zes voorbeelden om direct te proberen</h2>
+        <p class="section-intro">Je werkruimte start schoon en leeg. Genereer binnen enkele seconden een van de zes ingebouwde voorbeelden — zonder externe database of API-sleutels.</p>
+
+        <div class="sample-grid">
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Verkoopanalyse</h3>
+              <span class="sample-badge">Retail</span>
+            </div>
+            <p>Grote aantallen e-commerce bestellingen met productgroepering, maandtrends, opgeslagen presets en een regio-per-kanaal kruistabel.</p>
+            <p class="sample-hint"><code>demo_retail</code></p>
+          </article>
+
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Realisatie vs. Budget</h3>
+              <span class="sample-badge">Financiën</span>
+            </div>
+            <p>Dagelijkse uitgaven gecombineerd met maandelijkse afdelingsbudgetten in één dashboard, inclusief afwijkingen en organisatiehiërarchie.</p>
+            <p class="sample-hint"><code>demo_finance</code></p>
+          </article>
+
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Live Wikipedia</h3>
+              <span class="sample-badge">Live stream</span>
+            </div>
+            <p>Publieke bewerkingen van Wikipedia en Wikidata die elke twee seconden live binnenstromen in een automatisch verversend dashboard.</p>
+            <p class="sample-hint"><code>demo_wikimedia_live</code></p>
+          </article>
+
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Muziekwinkel</h3>
+              <span class="sample-badge">SQL</span>
+            </div>
+            <p>Een relationele muziekwinkel met 7 tabellen, catalogus-hiërarchie, factuurgroepering en incrementele updates voor nieuwe rijen.</p>
+            <p class="sample-hint"><code>demo_jdbc_store</code></p>
+          </article>
+
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Supportdesk</h3>
+              <span class="sample-badge">Nederlands</span>
+            </div>
+            <p>Nederlandstalige supporttickets met SLA-cijfers, oplostijden, euro-notatie en zoeken op woorddelen met tekstmarkering.</p>
+            <p class="sample-hint"><code>demo_helpdesk</code></p>
+          </article>
+
+          <article class="sample-card">
+            <div class="sample-head">
+              <h3>Websiteverkeer</h3>
+              <span class="sample-badge">Web</span>
+            </div>
+            <p>Sessies, verkeersbronnen, campagnes, landingspagina's, bouncepercentages en conversies in één interactief overzicht.</p>
+            <p class="sample-hint"><code>demo_website</code></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="layout">
+      <div class="container">
+        <h2>Twee mappen. Kopieer om te delen.</h2>
+        <p class="section-intro">De app staat in <code>engine/</code> en jouw werk in <code>projects/</code>. Werk de app bij zonder je dashboards aan te raken, of zip één projectmap om hem door te sturen.</p>
+        <div class="arch-wrap">
+          <img src="../assets/architecture-nl.svg" width="960" height="390" loading="lazy" decoding="async" alt="Diagram van je browser verbonden met de lokale FacetDash engine-map en je draagbare projects-map" />
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-warm" id="quickstart">
+      <div class="container">
+        <h2>Probeer het in 2 minuten</h2>
+        <p class="section-intro">Download de release-zip en start met <strong>alleen Java 21</strong> — werkt offline op Windows, macOS en Linux.</p>
+
+        <div class="code-grid">
+          <div class="code-box">
+            <div class="code-bar">
+              <div class="code-tabs" role="tablist" aria-label="Installatiemethode">
+                <button type="button" class="code-tab active" role="tab" id="code-tab-download" aria-controls="code-pane-download" aria-selected="true" tabindex="0" data-code-tab="download">Download release</button>
+                <button type="button" class="code-tab" role="tab" id="code-tab-source" aria-controls="code-pane-source" aria-selected="false" tabindex="-1" data-code-tab="source">Bouw vanuit broncode</button>
+              </div>
+              <button class="copy-btn" type="button" data-copy-btn data-copied-label="Gekopieerd!">Kopieer</button>
+            </div>
+
+            <div class="code-pane active" role="tabpanel" id="code-pane-download" aria-labelledby="code-tab-download" data-code-pane="download">
+              <pre class="code-pre"># 1. Download en pak de nieuwste release uit vanaf GitHub Releases
+unzip facetdash-*.zip &amp;&amp; cd facetdash
+
+# 2. Start FacetDash (Windows: .\engine\bin\start.cmd)
+./engine/bin/start.sh
+
+# 3. Genereer en laad een voorbeeldproject (Windows: .\engine\bin\flow.cmd)
+./engine/bin/flow.sh generate demo_helpdesk --industry helpdesk --language nl --rows 50000
+./engine/bin/flow.sh run demo_helpdesk
+
+# Of probeer Verkoop, Realisatie vs. Budget, Live Wikipedia of SQL Muziekwinkel:
+# ./engine/bin/flow.sh generate demo_retail --rows 100000 &amp;&amp; ./engine/bin/flow.sh run demo_retail
+# ./engine/bin/flow.sh generate demo_finance --industry finance --language nl --rows 36000 &amp;&amp; ./engine/bin/flow.sh run demo_finance
+# ./engine/bin/flow.sh generate demo_wikimedia_live --industry wikimedia &amp;&amp; ./engine/bin/flow.sh run demo_wikimedia_live --max-events 100
+# ./engine/bin/flow.sh generate demo_jdbc_store --industry jdbc &amp;&amp; java projects/demo_jdbc_store/flow/sources/StoreDb.java --init &amp;&amp; ./engine/bin/flow.sh run demo_jdbc_store
+
+# 4. Open http://localhost:8080/ in je browser</pre>
+            </div>
+
+            <div class="code-pane" role="tabpanel" id="code-pane-source" aria-labelledby="code-tab-source" data-code-pane="source">
+              <pre class="code-pre"># Gebruikt de meegeleverde Gradle-wrapper (alleen Java 21 nodig)
+./gradlew distBundle                           # Windows: .\gradlew.bat distBundle
+cd build/dist/facetdash
+
+# Start FacetDash en laad een Nederlands voorbeeld met 50k tickets
+./engine/bin/start.sh                          # Windows: .\engine\bin\start.cmd
+./engine/bin/flow.sh generate demo_helpdesk --industry helpdesk --language nl --rows 50000
+./engine/bin/flow.sh run demo_helpdesk
+
+# Open http://localhost:8080/ in je browser</pre>
+            </div>
+          </div>
+
+          <div class="code-box">
+            <div class="code-bar">
+              <div class="code-tabs" role="tablist" aria-label="Configuratievoorbeelden">
+                <button type="button" class="code-tab active" role="tab" id="code-tab-dashboard" aria-controls="code-pane-dashboard" aria-selected="true" tabindex="0" data-code-tab="dashboard">Dashboard</button>
+                <button type="button" class="code-tab" role="tab" id="code-tab-csv" aria-controls="code-pane-csv" aria-selected="false" tabindex="-1" data-code-tab="csv">CSV laden</button>
+                <button type="button" class="code-tab" role="tab" id="code-tab-jdbc" aria-controls="code-pane-jdbc" aria-selected="false" tabindex="-1" data-code-tab="jdbc">SQL laden</button>
+              </div>
+              <button class="copy-btn" type="button" data-copy-btn data-copied-label="Gekopieerd!">Kopieer</button>
+            </div>
+
+            <div class="code-pane active" role="tabpanel" id="code-pane-dashboard" aria-labelledby="code-tab-dashboard" data-code-pane="dashboard">
+              <pre class="code-pre"># projects/mijn_winkel/dashboards/verkoop.yaml — live te bewerken in de browser
+id: verkoop
+title: Verkoopoverzicht
+currency: EUR
+language: nl
+kpis:
+  - { id: orders,  label: "Bestellingen", expr: "count()",          format: integer }
+  - { id: omzet,   label: "Omzet",        expr: "sum(num_revenue)", format: currency }
+  - { id: marge,   label: "Brutomarge",   derived: "sum(num_profit) / sum(num_revenue)", format: percent }
+facets:
+  - { field: hier_category, label: "Categorie", type: hierarchy, metric: "sum(num_revenue)" }
+  - { field: dim_brand,     label: "Merk",      searchable: true, metric: "sum(num_revenue)" }
+charts:
+  - id: maand_omzet
+    title: Maandelijkse omzet
+    type: line
+    facet: { field: dt_order_date, type: date_range, gap: "+1MONTH" }
+    metrics: [{ id: rev, expr: "sum(num_revenue)", label: "Omzet", format: currency }]
+pivots:
+  - id: regio_x_kanaal
+    title: Regio × Kanaal
+    rows: { field: dim_region, limit: 8 }
+    cols: { field: dim_channel, limit: 4 }
+    metrics: [{ id: rev, expr: "sum(num_revenue)", label: "Omzet", format: currency }]</pre>
+            </div>
+
+            <div class="code-pane" role="tabpanel" id="code-pane-csv" aria-labelledby="code-tab-csv" data-code-pane="csv">
+              <pre class="code-pre"># projects/mijn_winkel/flow/flow.yaml — test vooraf met: flow run mijn_winkel --dry-run
+mode: swap
+filter: "long(qty) &gt; 0"
+csv:
+  file: "sources/*.csv"
+mapping:
+  id: "${order_id}"
+  rollup_id: "${product_id}"
+  dim_brand: "${brand}"
+  hier_category: "hierarchy(category, subcategory)"
+  num_revenue: "double(unit_price) * long(qty)"
+  dt_order_date: "isoDate(order_date, 'yyyy-MM-dd')"</pre>
+            </div>
+
+            <div class="code-pane" role="tabpanel" id="code-pane-jdbc" aria-labelledby="code-tab-jdbc" data-code-pane="jdbc">
+              <pre class="code-pre"># Plaats je database-driver (.jar) in drivers/ — geen rebuild nodig
+mode: upsert
+jdbc:
+  url: "jdbc:postgresql://localhost:5432/retail"
+  user: "${env:DB_USER}"
+  password: "${env:DB_PASS}"
+  watermark_column: "updated_at"
+  watermark_initial: "2025-01-01"
+  query: |
+    SELECT order_id, brand, category, subcategory, unit_price, quantity, order_date, updated_at
+    FROM orders
+    WHERE updated_at &gt; :watermark
+mapping:
+  id: "${order_id}"
+  dim_brand: "${brand}"
+  hier_category: "hierarchy(category, subcategory)"
+  num_revenue: "double(unit_price) * long(quantity)"
+  dt_order_date: "isoDate(order_date, 'yyyy-MM-dd')"</pre>
+            </div>
+          </div>
+        </div>
+
+        <p class="section-note">
+          Op zoek naar JSONL, live streams, multi-fact hiërarchieën, CLI-opties, JSON Schema's of netwerkbeveiliging? Bekijk de <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">volledige technische README op GitHub</a>.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="benchmarks">
+      <div class="container">
+        <h2>Snel op een gewone laptop</h2>
+        <p class="section-intro">Lokaal gemeten op één laptop met <strong>5.000.000 verkooprijen</strong> (~1 GB op schijf). Elke klik blijft direct reageren zonder servercluster.</p>
+
+        <div class="table-wrap">
+          <table class="bench-table">
+            <thead>
+              <tr>
+                <th>Interactieve actie</th>
+                <th class="num">Gevonden rijen</th>
+                <th class="num">Typische tijd</th>
+                <th class="num">95e percentiel</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Trefwoord zoeken + merk- &amp; regiofilters + live facetten</td>
+                <td class="num">39.540</td>
+                <td class="num"><strong>36,9 ms</strong></td>
+                <td class="num">50,3 ms</td>
+              </tr>
+              <tr>
+                <td>Zoeken + groeperen op unieke producten + 95e percentiel prijs</td>
+                <td class="num">3.065 producten</td>
+                <td class="num"><strong>43,1 ms</strong></td>
+                <td class="num">63,5 ms</td>
+              </tr>
+              <tr>
+                <td>Inzoomen op categorie + prijsfilter + 2-jaars maandgrafiek</td>
+                <td class="num">335.445</td>
+                <td class="num"><strong>115,6 ms</strong></td>
+                <td class="num">127,1 ms</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-warm" id="faq">
+      <div class="container">
+        <h2>Veelgestelde vragen</h2>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Wat moet ik installeren?</summary>
+            <p>Alleen <strong>Java 21 (JDK 21)</strong>. Download het nieuwste zip-bestand van GitHub Releases, pak het uit en start <code>start.sh</code> of <code>start.cmd</code>. Je hoeft geen Docker, Python, Node.js of losse database-server in te richten.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Hoe verschilt FacetDash van BI-tools zoals Metabase, Superset of Kibana?</summary>
+            <p>FacetDash combineert de snelheid van een zoekmachine met visuele analyses in één draagbare map. In plaats van een database, webserver en cloudaccounts te beheren, verken je miljoenen rijen met klikbare filters, zoeken op woorddelen, grafieken en kruistabellen — allemaal vastgelegd in gewone tekstbestanden die je eenvoudig kopieert of in Git zet.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Welke databronnen worden ondersteund?</summary>
+            <p>Laad CSV-bestanden, JSON-bestanden, SQL-databases (PostgreSQL, MySQL, DuckDB, SQLite, H2 en meer) of live datastreams met de ingebouwde lader. Gebruik je al Python, DuckDB of SQL voor databewerking? Stuur schone JSON rechtstreeks door — zware datapijplijnen blijven gewoon in je vertrouwde tools.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Kan ik verschillende datasets combineren, zoals realisatie en budget?</summary>
+            <p>Ja. Je kunt dagelijkse boekingen naast maandelijkse afdelingsbudgetten in hetzelfde project laden. FacetDash lijnt gedeelde datums en organisatieniveaus automatisch uit, houdt budgettotalen intact wanneer je filtert op een leverancier, en laat je één dataset verversen zonder de andere aan te raken.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Wat wil FacetDash bewust <em>niet</em> zijn?</summary>
+            <p>FacetDash is gemaakt voor snel lokaal verkennen, projecten delen als map en kleine vertrouwde teams (achter een reverse proxy bij gedeeld netwerkgebruik). Het is <strong>geen</strong> enterprise BI-pakket met rechtenmatrices of geplande PDF-mailings, <strong>geen</strong> ETL-orchestrator en <strong>geen</strong> primaire database. Lees <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> voor alle uitgangspunten.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Is FacetDash gratis en open-source?</summary>
+            <p>Ja. FacetDash is gratis open-source software onder de <a href="https://github.com/elioidema/facetdash/blob/master/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a> op <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub</a>. Download een kant-en-klare release-zip of bouw het zelf met Java 21.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-inner">
+        <span>FacetDash · facetda.sh</span>
+        <div class="footer-links">
+          <a href="https://github.com/elioidema/facetdash/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">README</a>
+          <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">Manifesto</a>
+          <a href="#samples">Voorbeelden</a>
+          <a href="#quickstart">Snel starten</a>
+          <a href="#faq">FAQ</a>
+          <a href="../" lang="en" hreflang="en">English</a>
+        </div>
+      </div>
+      <p class="trademark-note">
+        FacetDash is een onafhankelijk open-source project gebouwd op Apache Solr. Apache, Apache Solr en Apache ECharts zijn handelsmerken van de Apache Software Foundation.
+      </p>
+    </div>
+  </footer>
+
+  <script src="../script.js" defer></script>
+</body>
+</html>

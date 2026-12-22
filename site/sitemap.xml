@@ -19,24 +19,16 @@
       <image:title>FacetDash Actuals vs. Monthly Budget Dashboard</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://facetda.sh/assets/wikimedia-live.png</image:loc>
-      <image:title>FacetDash Live Wikipedia Edits Stream Dashboard</image:title>
-    </image:image>
-    <image:image>
-      <image:loc>https://facetda.sh/assets/jdbc-store.png</image:loc>
-      <image:title>FacetDash Music Store SQL Dashboard</image:title>
-    </image:image>
-    <image:image>
       <image:loc>https://facetda.sh/assets/yaml-editor.png</image:loc>
-      <image:title>FacetDash In-Browser Live YAML Editor with Autocomplete and Validation</image:title>
+      <image:title>FacetDash In-Browser Live YAML Editor</image:title>
     </image:image>
     <image:image>
       <image:loc>https://facetda.sh/assets/helpdesk-nl.png</image:loc>
-      <image:title>FacetDash Dutch Support Desk Dashboard with Search Highlighting</image:title>
+      <image:title>FacetDash Dutch Support Desk Dashboard</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://facetda.sh/assets/brand-deep-dive.png</image:loc>
-      <image:title>FacetDash Product Rollup View with Charts and Cross-Tab Matrix</image:title>
+      <image:loc>https://facetda.sh/assets/wikimedia-live.png</image:loc>
+      <image:title>FacetDash Live Wikipedia Edits Stream Dashboard</image:title>
     </image:image>
   </url>
   <url>

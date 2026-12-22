@@ -6,7 +6,7 @@
   <title>FacetDash — Fast, Portable Search &amp; Visual Analytics</title>
   <meta name="description" content="Explore millions of rows visually from one folder on your laptop. Instant search, clickable filters, interactive charts, and plain-text dashboards — free and open-source." />
   <meta name="robots" content="index, follow, max-image-preview:large" />
-  <meta name="theme-color" content="#fff3b8" />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="canonical" href="https://facetda.sh/" />
   <link rel="alternate" hreflang="en" href="https://facetda.sh/" />
   <link rel="alternate" hreflang="nl" href="https://facetda.sh/nl/" />
@@ -18,7 +18,7 @@
   <meta property="og:locale" content="en_US" />
   <meta property="og:locale:alternate" content="nl_NL" />
   <meta property="og:title" content="FacetDash — Fast, Portable Search &amp; Visual Analytics" />
-  <meta property="og:description" content="Explore millions of rows visually from one folder on your laptop. Instant search, clickable filters, charts, and cross-tab heatmaps with zero server setup." />
+  <meta property="og:description" content="Explore millions of rows visually from one folder on your laptop. Instant search, clickable filters, charts, and heatmaps with zero server setup." />
   <meta property="og:url" content="https://facetda.sh/" />
   <meta property="og:image" content="https://facetda.sh/assets/sales-explorer.png" />
   <meta property="og:image:width" content="2160" />
@@ -55,18 +55,9 @@
         "screenshot": [
           "https://facetda.sh/assets/sales-explorer.png",
           "https://facetda.sh/assets/finance-multifact.png",
-          "https://facetda.sh/assets/wikimedia-live.png",
-          "https://facetda.sh/assets/jdbc-store.png",
           "https://facetda.sh/assets/yaml-editor.png",
           "https://facetda.sh/assets/helpdesk-nl.png",
-          "https://facetda.sh/assets/brand-deep-dive.png"
-        ],
-        "featureList": [
-          "Instant keyword search, clickable filters, category drill-downs, KPIs, interactive charts, and cross-tab heatmaps",
-          "Runs offline from one portable folder on Windows, macOS, and Linux with only Java 21",
-          "Readable YAML dashboards with live in-browser editing, autocomplete, and instant validation",
-          "Loads CSV, JSON, SQL databases, and live event streams with zero server infrastructure",
-          "Combine multiple datasets at different levels of detail (such as daily actuals and monthly budgets) in one view"
+          "https://facetda.sh/assets/wikimedia-live.png"
         ],
         "offers": {
           "@type": "Offer",
@@ -82,15 +73,7 @@
             "name": "What do I need to install?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Just Java 21 (JDK 21). Download the latest zip from GitHub Releases, unzip it, and run start.sh or start.cmd. There is no Docker, Python, Node.js, or database server to set up."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How is FacetDash different from BI tools like Metabase, Superset, or Kibana?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "FacetDash combines the speed of a search engine with visual analytics in a single portable folder. Instead of maintaining a database, web stack, and cloud accounts, you explore millions of rows with clickable filters, partial-word search, charts, and heatmaps — all configured in plain text files you can copy or put in Git."
+              "text": "Just Java 21 (JDK 21). Download the latest zip from GitHub Releases, unzip it, and run start.sh or start.cmd. No Docker, Python, Node.js, or database server required."
             }
           },
           {
@@ -98,31 +81,23 @@
             "name": "Where can my data come from?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Load CSV files, JSON files, SQL databases (PostgreSQL, MySQL, DuckDB, SQLite, H2, and more), or live data streams using the built-in loader. If you already transform data with Python, DuckDB, or SQL, you can pipe clean JSON straight in — heavy data pipelines stay in the tools you already love."
+              "text": "Load CSV files, JSON, SQL databases (PostgreSQL, MySQL, DuckDB, SQLite, H2, and more), or live event streams with the built-in loader — or pipe clean JSON straight from Python or DuckDB."
             }
           },
           {
             "@type": "Question",
-            "name": "Can I combine different datasets, like actuals and budgets?",
+            "name": "What is FacetDash not trying to be?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. You can load daily transactions alongside monthly budgets into the same project. FacetDash aligns shared dates and organization levels automatically, keeps budget totals intact when you filter by a transaction-only field like vendor, and lets you refresh one dataset without touching the other."
+              "text": "FacetDash is made for fast local exploration, folder sharing, and small trusted teams (behind a reverse proxy if exposed). It is not an enterprise BI suite, not a data pipeline orchestrator, and not a primary database. Read MANIFESTO.md for our full principles."
             }
           },
           {
             "@type": "Question",
-            "name": "What is FacetDash intentionally not trying to be?",
+            "name": "Is it free and open-source?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "FacetDash is built for fast local exploration, folder sharing, and small trusted teams (behind a reverse proxy if shared on a network). It is not an enterprise BI suite with user-permission matrices or scheduled PDF emails, not a data pipeline orchestrator, and not a primary database. Read MANIFESTO.md for the full principles."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Is FacetDash free and open-source?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. FacetDash is free, open-source software under the Apache License 2.0 on GitHub. Download a ready-to-run release zip or build it yourself with Java 21."
+              "text": "Yes — 100% free and open-source under the Apache License 2.0 on GitHub."
             }
           }
         ]
@@ -136,16 +111,13 @@
   <header class="nav">
     <div class="container nav-inner">
       <a class="logo" href="./">
-        <img src="favicon.svg" alt="FacetDash logo" width="26" height="26" />
+        <img src="favicon.svg" alt="FacetDash" width="26" height="26" />
         <span>FacetDash</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
-        <a class="hide-sm" href="#overview">Why FacetDash</a>
-        <a class="hide-sm" href="#samples">Examples</a>
+        <a class="hide-sm" href="#why">Why FacetDash</a>
         <a class="hide-sm" href="#quickstart">Quick start</a>
-        <a class="hide-sm" href="#benchmarks">Speed</a>
         <a class="hide-sm" href="#faq">FAQ</a>
-        <a href="https://github.com/elioidema/facetdash/releases" target="_blank" rel="noopener">Download</a>
         <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub ↗</a>
         <span class="lang-switch" aria-label="Language">
           <span class="lang-active" aria-current="page">EN</span>
@@ -156,259 +128,129 @@
   </header>
 
   <main>
-    <section class="hero sun-hero">
+    <section class="hero">
       <div class="container">
-        <h1>Explore millions of rows visually — from one folder on your laptop.</h1>
-        <p class="hero-sub">
-          FacetDash pairs instant keyword search and clickable filters with interactive charts
-          and cross-tab heatmaps. No servers to manage, no cloud accounts — unzip, load your data,
-          and share a complete project by copying a folder.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/elioidema/facetdash/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
-          <a class="btn btn-secondary" href="#quickstart">Try in 2 minutes</a>
-          <a class="btn btn-secondary" href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">Source on GitHub</a>
+        <div class="hero-intro">
+          <div class="hero-brand">
+            <img class="hero-logo" src="favicon.svg" alt="FacetDash logo" width="88" height="88" />
+            <span class="hero-wordmark">FacetDash</span>
+          </div>
+          <h1>Explore millions of rows — from one folder.</h1>
+          <p class="hero-sub">
+            Instant search, clickable filters, interactive charts, and cross-tab heatmaps.
+            Runs offline on your laptop with zero server setup. Copy a folder to share.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/elioidema/facetdash/releases/latest" target="_blank" rel="noopener">Download Latest Release</a>
+            <a class="btn btn-secondary" href="#quickstart">Try in 60 seconds</a>
+          </div>
+          <p class="hero-meta">Free &amp; open-source (Apache 2.0) · Windows, macOS &amp; Linux · Java 21 only</p>
         </div>
 
         <div class="viewer" id="screenshots">
           <div class="tabs" role="tablist" aria-label="Dashboard screenshots">
-            <button type="button" class="tab-btn active" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="true" tabindex="0" data-showcase-tab="explorer">Sales explorer</button>
+            <button type="button" class="tab-btn active" role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="true" tabindex="0" data-showcase-tab="explorer">Explorer</button>
             <button type="button" class="tab-btn" role="tab" id="tab-finance" aria-controls="panel-finance" aria-selected="false" tabindex="-1" data-showcase-tab="finance">Actuals vs. budget</button>
-            <button type="button" class="tab-btn" role="tab" id="tab-stream" aria-controls="panel-stream" aria-selected="false" tabindex="-1" data-showcase-tab="stream">Live stream</button>
-            <button type="button" class="tab-btn" role="tab" id="tab-jdbc" aria-controls="panel-jdbc" aria-selected="false" tabindex="-1" data-showcase-tab="jdbc">SQL database</button>
             <button type="button" class="tab-btn" role="tab" id="tab-editor" aria-controls="panel-editor" aria-selected="false" tabindex="-1" data-showcase-tab="editor">Live YAML editor</button>
             <button type="button" class="tab-btn" role="tab" id="tab-helpdesk" aria-controls="panel-helpdesk" aria-selected="false" tabindex="-1" data-showcase-tab="helpdesk">Dutch &amp; search</button>
-            <button type="button" class="tab-btn" role="tab" id="tab-rollups" aria-controls="panel-rollups" aria-selected="false" tabindex="-1" data-showcase-tab="rollups">Product rollups</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-stream" aria-controls="panel-stream" aria-selected="false" tabindex="-1" data-showcase-tab="stream">Live stream</button>
           </div>
 
           <div class="showcase-panel active" role="tabpanel" id="panel-explorer" aria-labelledby="tab-explorer" data-showcase-panel="explorer">
             <figure class="shot">
-              <img src="assets/sales-explorer.png" width="2160" height="1380" fetchpriority="high" decoding="async" alt="FacetDash Sales Explorer showing clickable filters, saved presets, KPI cards, charts, and a region by channel heatmap" />
-              <figcaption>Click any filter, chart bar, or heatmap cell to slice across millions of rows and see share-of-total KPIs update live.</figcaption>
+              <img src="assets/sales-explorer.png" width="2160" height="1380" fetchpriority="high" decoding="async" alt="FacetDash Sales Explorer showing clickable filters, KPI cards, charts, and a region by channel heatmap" />
+              <figcaption>Click any filter, chart, or heatmap cell to slice across millions of rows in milliseconds.</figcaption>
             </figure>
           </div>
 
           <div class="showcase-panel" role="tabpanel" id="panel-finance" aria-labelledby="tab-finance" data-showcase-panel="finance">
             <figure class="shot">
               <img src="assets/finance-multifact.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Actuals vs Monthly Budget dashboard comparing daily expenses against monthly department budgets" />
-              <figcaption><strong>Compare different levels of detail:</strong> daily expenses next to monthly department budgets in one dashboard, with smart variance tracking and automatic rollups.</figcaption>
-            </figure>
-          </div>
-
-          <div class="showcase-panel" role="tabpanel" id="panel-stream" aria-labelledby="tab-stream" data-showcase-panel="stream">
-            <figure class="shot">
-              <img src="assets/wikimedia-live.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Live Wikipedia edits dashboard showing active wikis, edit types, and real-time updates" />
-              <figcaption><strong>Follow live feeds in real time:</strong> stream public Wikipedia edits as they happen with automatic refresh and zero API keys.</figcaption>
-            </figure>
-          </div>
-
-          <div class="showcase-panel" role="tabpanel" id="panel-jdbc" aria-labelledby="tab-jdbc" data-showcase-panel="jdbc">
-            <figure class="shot">
-              <img src="assets/jdbc-store.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Music store SQL dashboard with genre drill-down, monthly sales, top artists, and invoice rollup" />
-              <figcaption><strong>Connect directly to SQL databases:</strong> explore a relational music store with incremental updates that only load new rows.</figcaption>
+              <figcaption>Compare daily actuals next to monthly budgets in one dashboard with automatic rollups.</figcaption>
             </figure>
           </div>
 
           <div class="showcase-panel" role="tabpanel" id="panel-editor" aria-labelledby="tab-editor" data-showcase-panel="editor">
             <figure class="shot">
-              <img src="assets/yaml-editor.png" width="2160" height="1380" loading="lazy" decoding="async" alt="In-browser YAML editor drawer with syntax highlighting, autocomplete suggestions, and live validation" />
-              <figcaption><strong>Edit dashboards live in your browser:</strong> syntax highlighting, field autocomplete, instant error checks, and direct save to disk.</figcaption>
+              <img src="assets/yaml-editor.png" width="2160" height="1380" loading="lazy" decoding="async" alt="In-browser YAML editor drawer with syntax highlighting, autocomplete, and live validation" />
+              <figcaption>Edit dashboards live in your browser with syntax highlighting, autocomplete, and instant checks.</figcaption>
             </figure>
           </div>
 
           <div class="showcase-panel" role="tabpanel" id="panel-helpdesk" aria-labelledby="tab-helpdesk" data-showcase-panel="helpdesk">
             <figure class="shot">
-              <img src="assets/helpdesk-nl.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Dutch support desk dashboard showing partial-word search highlighting PostgreSQL tickets" />
-              <figcaption><strong>Built-in English &amp; Dutch interface:</strong> switch language or currency anytime and find tickets even from partial words like “postgr”.</figcaption>
+              <img src="assets/helpdesk-nl.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Dutch support desk dashboard showing partial-word search" />
+              <figcaption>Built-in English and Dutch interface, configurable currency, and partial-word search.</figcaption>
             </figure>
           </div>
 
-          <div class="showcase-panel" role="tabpanel" id="panel-rollups" aria-labelledby="tab-rollups" data-showcase-panel="rollups">
+          <div class="showcase-panel" role="tabpanel" id="panel-stream" aria-labelledby="tab-stream" data-showcase-panel="stream">
             <figure class="shot">
-              <img src="assets/brand-deep-dive.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Product rollup view grouping individual order lines into distinct products with charts and matrix" />
-              <figcaption><strong>Switch perspectives in one click:</strong> group order lines into distinct products or invoices on the fly without reshaping your data.</figcaption>
+              <img src="assets/wikimedia-live.png" width="2160" height="1380" loading="lazy" decoding="async" alt="Live Wikipedia edits dashboard updating in real time" />
+              <figcaption>Stream live feeds like public Wikipedia edits directly into an auto-refreshing view.</figcaption>
             </figure>
           </div>
         </div>
       </div>
     </section>
 
-    <section class="section" id="overview">
+    <section class="section section-subtle" id="why">
       <div class="container">
-        <h2>Why FacetDash</h2>
-        <p class="section-intro">Made for people who want fast, visual answers from their data — without setting up a heavy BI server or cloud platform.</p>
+        <h2>Simple by design</h2>
+        <p class="section-intro">Everything you need to explore data visually — without a heavy BI stack or cloud lock-in.</p>
 
-        <div class="plain-grid">
+        <div class="feature-grid">
           <div>
-            <h3>Search and filter anything, instantly</h3>
-            <p>Combine free-text search, multi-select filters, category drill-downs, saved presets, interactive charts, and clickable heatmaps. Every click updates the whole page in milliseconds.</p>
+            <h3>Fast on everyday hardware</h3>
+            <p>Search text, drill into categories, and slice 5 million rows on a normal laptop — typically in 35 to 115 milliseconds per click.</p>
           </div>
 
           <div>
-            <h3>One folder, zero server setup</h3>
-            <p>Everything runs locally on Windows, Mac, and Linux with just Java 21. No Docker, no cloud accounts, and no external database to maintain. Zip a project folder to share it with a colleague.</p>
+            <h3>Two folders, zero servers</h3>
+            <p>Keep the app in <code>engine/</code> and your work in <code>projects/</code>. No Docker, cloud accounts, or external database — zip a folder to share.</p>
           </div>
 
           <div>
-            <h3>Dashboards you can edit in seconds</h3>
-            <p>Each dashboard is a short, readable text file (YAML). Tweak any KPI, filter, or chart right inside the browser with syntax highlighting, autocomplete, and live validation — then save straight to disk.</p>
+            <h3>Plain-text dashboards</h3>
+            <p>Every view is a readable YAML file you can tweak live in the browser with autocomplete and validation, then save straight to disk.</p>
           </div>
 
           <div>
-            <h3>Bring clean data from anywhere</h3>
-            <p>Load CSV files, JSON, SQL databases, or live event streams with the built-in loader. Prefer Python, DuckDB, or SQL for heavy prep? Pipe clean data straight in and keep your existing workflow.</p>
+            <h3>Bring data from anywhere</h3>
+            <p>Load CSV, JSON, SQL databases, or live streams with the built-in loader — or pipe clean data straight from Python or DuckDB.</p>
           </div>
-
-          <div>
-            <h3>Compare datasets side by side</h3>
-            <p>Put daily transactions next to monthly budgets in the same view. Shared dates and organization levels align automatically, and you can refresh one dataset without touching the other.</p>
-          </div>
-
-          <div>
-            <h3>Focused by design</h3>
-            <p>FacetDash is built for fast local exploration and small trusted teams, not as an enterprise permission suite or ETL orchestrator. Powered by Apache Solr under the hood, free and open-source forever.</p>
-          </div>
-        </div>
-
-        <p class="section-note">
-          Curious about our principles and boundaries? Read <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> or dive into the full technical guide in the <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">README</a>.
-        </p>
-      </div>
-    </section>
-
-    <section class="section section-warm" id="samples">
-      <div class="container">
-        <h2>Six ready-to-explore examples</h2>
-        <p class="section-intro">Your workspace starts clean and empty. Generate any of six built-in demos in seconds to see what you can build — no database servers or API keys needed.</p>
-
-        <div class="sample-grid">
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Retail Sales</h3>
-              <span class="sample-badge">Retail</span>
-            </div>
-            <p>E-commerce orders at scale with product rollups, monthly trends, saved filter presets, and a region-by-channel heatmap.</p>
-            <p class="sample-hint"><code>demo_retail</code></p>
-          </article>
-
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Actuals vs. Budget</h3>
-              <span class="sample-badge">Finance</span>
-            </div>
-            <p>Daily expenses combined with monthly department budgets in one dashboard, with variance KPIs and organization drill-downs.</p>
-            <p class="sample-hint"><code>demo_finance</code></p>
-          </article>
-
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Live Wikipedia Edits</h3>
-              <span class="sample-badge">Live stream</span>
-            </div>
-            <p>Real-time public edits from Wikipedia and Wikidata streaming into a live-updating dashboard every two seconds.</p>
-            <p class="sample-hint"><code>demo_wikimedia_live</code></p>
-          </article>
-
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Music Store</h3>
-              <span class="sample-badge">SQL</span>
-            </div>
-            <p>A relational 7-table music store database with catalog drill-downs, invoice grouping, and incremental delta sync.</p>
-            <p class="sample-hint"><code>demo_jdbc_store</code></p>
-          </article>
-
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Support Desk</h3>
-              <span class="sample-badge">Dutch UI</span>
-            </div>
-            <p>Dutch-language support tickets with SLA metrics, resolution times, Euro formatting, and partial-word search highlighting.</p>
-            <p class="sample-hint"><code>demo_helpdesk</code></p>
-          </article>
-
-          <article class="sample-card">
-            <div class="sample-head">
-              <h3>Website Traffic</h3>
-              <span class="sample-badge">Web</span>
-            </div>
-            <p>Sessions, traffic sources, campaigns, landing pages, bounce rates, and conversion breakdowns in one interactive view.</p>
-            <p class="sample-hint"><code>demo_website</code></p>
-          </article>
         </div>
       </div>
     </section>
 
-    <section class="section" id="layout">
+    <section class="section" id="quickstart">
       <div class="container">
-        <h2>Two folders. Copy to share.</h2>
-        <p class="section-intro">Keep the app in <code>engine/</code> and your work in <code>projects/</code>. Upgrade the app anytime without touching your dashboards, or zip a single project folder to hand it to someone else.</p>
-        <div class="arch-wrap">
-          <img src="assets/architecture.svg" width="960" height="390" loading="lazy" decoding="async" alt="Diagram showing your browser connecting to the local FacetDash engine folder and your portable projects folder" />
-        </div>
-      </div>
-    </section>
+        <h2>Try it in 60 seconds</h2>
+        <p class="section-intro">Download the zip, start FacetDash, and generate a sample project. Works offline with Java 21 only.</p>
 
-    <section class="section section-warm" id="quickstart">
-      <div class="container">
-        <h2>Try it in 2 minutes</h2>
-        <p class="section-intro">Download the release zip and run with <strong>Java 21 only</strong> — works offline on Windows, macOS, and Linux.</p>
-
-        <div class="code-grid">
-          <div class="code-box">
-            <div class="code-bar">
-              <div class="code-tabs" role="tablist" aria-label="Install method">
-                <button type="button" class="code-tab active" role="tab" id="code-tab-download" aria-controls="code-pane-download" aria-selected="true" tabindex="0" data-code-tab="download">Download release</button>
-                <button type="button" class="code-tab" role="tab" id="code-tab-source" aria-controls="code-pane-source" aria-selected="false" tabindex="-1" data-code-tab="source">Build from source</button>
-              </div>
-              <button class="copy-btn" type="button" data-copy-btn data-copied-label="Copied!">Copy</button>
+        <div class="code-box">
+          <div class="code-bar">
+            <div class="code-tabs" role="tablist" aria-label="Quick start examples">
+              <button type="button" class="code-tab active" role="tab" id="code-tab-download" aria-controls="code-pane-download" aria-selected="true" tabindex="0" data-code-tab="download">Quick start</button>
+              <button type="button" class="code-tab" role="tab" id="code-tab-dashboard" aria-controls="code-pane-dashboard" aria-selected="false" tabindex="-1" data-code-tab="dashboard">Dashboard YAML</button>
             </div>
+            <button class="copy-btn" type="button" data-copy-btn data-copied-label="Copied!">Copy</button>
+          </div>
 
-            <div class="code-pane active" role="tabpanel" id="code-pane-download" aria-labelledby="code-tab-download" data-code-pane="download">
-              <pre class="code-pre"># 1. Download and unzip the latest release from GitHub Releases
+          <div class="code-pane active" role="tabpanel" id="code-pane-download" aria-labelledby="code-tab-download" data-code-pane="download">
+            <pre class="code-pre"># 1. Unzip the release and start FacetDash (Windows: .\engine\bin\start.cmd)
 unzip facetdash-*.zip &amp;&amp; cd facetdash
-
-# 2. Start FacetDash (Windows: .\engine\bin\start.cmd)
 ./engine/bin/start.sh
 
-# 3. Generate and load a sample project (Windows: .\engine\bin\flow.cmd)
+# 2. Generate and load a 100k-row sample (Windows: .\engine\bin\flow.cmd)
 ./engine/bin/flow.sh generate demo_retail --rows 100000
 ./engine/bin/flow.sh run demo_retail
 
-# Or try Actuals vs. Budget, Live Wikipedia, or SQL Music Store:
-# ./engine/bin/flow.sh generate demo_finance --industry finance --rows 36000 &amp;&amp; ./engine/bin/flow.sh run demo_finance
-# ./engine/bin/flow.sh generate demo_wikimedia_live --industry wikimedia &amp;&amp; ./engine/bin/flow.sh run demo_wikimedia_live --max-events 100
-# ./engine/bin/flow.sh generate demo_jdbc_store --industry jdbc &amp;&amp; java projects/demo_jdbc_store/flow/sources/StoreDb.java --init &amp;&amp; ./engine/bin/flow.sh run demo_jdbc_store
-
-# 4. Open http://localhost:8080/ in your browser</pre>
-            </div>
-
-            <div class="code-pane" role="tabpanel" id="code-pane-source" aria-labelledby="code-tab-source" data-code-pane="source">
-              <pre class="code-pre"># Uses the bundled Gradle wrapper (Java 21 only)
-./gradlew distBundle                           # Windows: .\gradlew.bat distBundle
-cd build/dist/facetdash
-
-# Start FacetDash and load a 100k-row demo
-./engine/bin/start.sh                          # Windows: .\engine\bin\start.cmd
-./engine/bin/flow.sh generate demo_retail --rows 100000
-./engine/bin/flow.sh run demo_retail
-
-# Open http://localhost:8080/ in your browser</pre>
-            </div>
+# 3. Open http://localhost:8080/ in your browser</pre>
           </div>
 
-          <div class="code-box">
-            <div class="code-bar">
-              <div class="code-tabs" role="tablist" aria-label="Configuration examples">
-                <button type="button" class="code-tab active" role="tab" id="code-tab-dashboard" aria-controls="code-pane-dashboard" aria-selected="true" tabindex="0" data-code-tab="dashboard">Dashboard</button>
-                <button type="button" class="code-tab" role="tab" id="code-tab-csv" aria-controls="code-pane-csv" aria-selected="false" tabindex="-1" data-code-tab="csv">Load CSV</button>
-                <button type="button" class="code-tab" role="tab" id="code-tab-jdbc" aria-controls="code-pane-jdbc" aria-selected="false" tabindex="-1" data-code-tab="jdbc">Load SQL</button>
-              </div>
-              <button class="copy-btn" type="button" data-copy-btn data-copied-label="Copied!">Copy</button>
-            </div>
-
-            <div class="code-pane active" role="tabpanel" id="code-pane-dashboard" aria-labelledby="code-tab-dashboard" data-code-pane="dashboard">
-              <pre class="code-pre"># projects/my_shop/dashboards/sales.yaml — edit live in the browser
+          <div class="code-pane" role="tabpanel" id="code-pane-dashboard" aria-labelledby="code-tab-dashboard" data-code-pane="dashboard">
+            <pre class="code-pre"># projects/my_shop/dashboards/sales.yaml
 id: sales
 title: Sales Explorer
 currency: USD
@@ -424,131 +266,38 @@ charts:
     title: Monthly Revenue
     type: line
     facet: { field: dt_order_date, type: date_range, gap: "+1MONTH" }
-    metrics: [{ id: rev, expr: "sum(num_revenue)", label: "Revenue", format: currency }]
-pivots:
-  - id: region_x_channel
-    title: Region × Channel
-    rows: { field: dim_region, limit: 8 }
-    cols: { field: dim_channel, limit: 4 }
     metrics: [{ id: rev, expr: "sum(num_revenue)", label: "Revenue", format: currency }]</pre>
-            </div>
-
-            <div class="code-pane" role="tabpanel" id="code-pane-csv" aria-labelledby="code-tab-csv" data-code-pane="csv">
-              <pre class="code-pre"># projects/my_shop/flow/flow.yaml — preview first with: flow run my_shop --dry-run
-mode: swap
-filter: "long(qty) &gt; 0"
-csv:
-  file: "sources/*.csv"
-mapping:
-  id: "${order_id}"
-  rollup_id: "${product_id}"
-  dim_brand: "${brand}"
-  hier_category: "hierarchy(category, subcategory)"
-  num_revenue: "double(unit_price) * long(qty)"
-  dt_order_date: "isoDate(order_date, 'yyyy-MM-dd')"</pre>
-            </div>
-
-            <div class="code-pane" role="tabpanel" id="code-pane-jdbc" aria-labelledby="code-tab-jdbc" data-code-pane="jdbc">
-              <pre class="code-pre"># Drop your database driver JAR into drivers/ — no rebuild required
-mode: upsert
-jdbc:
-  url: "jdbc:postgresql://localhost:5432/retail"
-  user: "${env:DB_USER}"
-  password: "${env:DB_PASS}"
-  watermark_column: "updated_at"
-  watermark_initial: "2025-01-01"
-  query: |
-    SELECT order_id, brand, category, subcategory, unit_price, quantity, order_date, updated_at
-    FROM orders
-    WHERE updated_at &gt; :watermark
-mapping:
-  id: "${order_id}"
-  dim_brand: "${brand}"
-  hier_category: "hierarchy(category, subcategory)"
-  num_revenue: "double(unit_price) * long(quantity)"
-  dt_order_date: "isoDate(order_date, 'yyyy-MM-dd')"</pre>
-            </div>
           </div>
         </div>
 
         <p class="section-note">
-          Looking for JSONL, live streams, multi-fact hierarchies, CLI flags, JSON Schemas, or shared-network security? Read the <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">complete technical README on GitHub</a>.
+          Explore all 6 built-in demos (Retail, Finance, Live Wikipedia, SQL Music Store, Dutch Helpdesk, Web Traffic) and full documentation in the <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">README on GitHub</a>.
         </p>
       </div>
     </section>
 
-    <section class="section" id="benchmarks">
+    <section class="section section-subtle" id="faq">
       <div class="container">
-        <h2>Fast on a normal laptop</h2>
-        <p class="section-intro">Measured locally on a single laptop with <strong>5,000,000 sales rows</strong> (~1 GB on disk). Every filter click stays responsive without a server cluster.</p>
-
-        <div class="table-wrap">
-          <table class="bench-table">
-            <thead>
-              <tr>
-                <th>Interactive action</th>
-                <th class="num">Matching rows</th>
-                <th class="num">Typical time</th>
-                <th class="num">95th percentile</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Keyword search + brand &amp; region filters + live facets</td>
-                <td class="num">39,540</td>
-                <td class="num"><strong>36.9 ms</strong></td>
-                <td class="num">50.3 ms</td>
-              </tr>
-              <tr>
-                <td>Search + group into unique products + 95th-percentile price</td>
-                <td class="num">3,065 products</td>
-                <td class="num"><strong>43.1 ms</strong></td>
-                <td class="num">63.5 ms</td>
-              </tr>
-              <tr>
-                <td>Category drill-down + price filter + 2-year monthly chart</td>
-                <td class="num">335,445</td>
-                <td class="num"><strong>115.6 ms</strong></td>
-                <td class="num">127.1 ms</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <section class="section section-warm" id="faq">
-      <div class="container">
-        <h2>Frequently asked questions</h2>
+        <h2>Questions</h2>
         <div class="faq-list">
           <details class="faq-item" open>
             <summary>What do I need to install?</summary>
-            <p>Just <strong>Java 21 (JDK 21)</strong>. Download the latest zip from GitHub Releases, unzip it, and run <code>start.sh</code> or <code>start.cmd</code>. There is no Docker, Python, Node.js, or database server to set up.</p>
-          </details>
-
-          <details class="faq-item">
-            <summary>How is FacetDash different from BI tools like Metabase, Superset, or Kibana?</summary>
-            <p>FacetDash combines the speed of a search engine with visual analytics in a single portable folder. Instead of maintaining a database, web stack, and cloud accounts, you explore millions of rows with clickable filters, partial-word search, charts, and heatmaps — all configured in plain text files you can copy or put in Git.</p>
+            <p>Just <strong>Java 21 (JDK 21)</strong>. Download the latest zip from GitHub Releases, unzip it, and run <code>start.sh</code> or <code>start.cmd</code>. No Docker, Python, Node.js, or database server required.</p>
           </details>
 
           <details class="faq-item">
             <summary>Where can my data come from?</summary>
-            <p>Load CSV files, JSON files, SQL databases (PostgreSQL, MySQL, DuckDB, SQLite, H2, and more), or live data streams using the built-in loader. If you already transform data with Python, DuckDB, or SQL, you can pipe clean JSON straight in — heavy data pipelines stay in the tools you already love.</p>
+            <p>Load CSV files, JSON, SQL databases (PostgreSQL, MySQL, DuckDB, SQLite, H2, and more), or live event streams with the built-in loader — or pipe clean JSON straight from Python or DuckDB.</p>
           </details>
 
           <details class="faq-item">
-            <summary>Can I combine different datasets, like actuals and budgets?</summary>
-            <p>Yes. You can load daily transactions alongside monthly budgets into the same project. FacetDash aligns shared dates and organization levels automatically, keeps budget totals intact when you filter by a transaction-only field like vendor, and lets you refresh one dataset without touching the other.</p>
+            <summary>What is FacetDash not trying to be?</summary>
+            <p>FacetDash is made for fast local exploration, folder sharing, and small trusted teams (behind a reverse proxy if exposed). It is <strong>not</strong> an enterprise BI suite, <strong>not</strong> a data pipeline orchestrator, and <strong>not</strong> a primary database. Read <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> for our full principles.</p>
           </details>
 
           <details class="faq-item">
-            <summary>What is FacetDash intentionally <em>not</em> trying to be?</summary>
-            <p>FacetDash is built for fast local exploration, folder sharing, and small trusted teams (behind a reverse proxy if shared on a network). It is <strong>not</strong> an enterprise BI suite with user-permission matrices or scheduled PDF emails, <strong>not</strong> a data pipeline orchestrator, and <strong>not</strong> a primary database. Read <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">MANIFESTO.md</a> for the full principles.</p>
-          </details>
-
-          <details class="faq-item">
-            <summary>Is FacetDash free and open-source?</summary>
-            <p>Yes. FacetDash is free, open-source software under the <a href="https://github.com/elioidema/facetdash/blob/master/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a> on <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub</a>. Download a ready-to-run release zip or build it yourself with Java 21.</p>
+            <summary>Is it free and open-source?</summary>
+            <p>Yes — 100% free and open-source under the <a href="https://github.com/elioidema/facetdash/blob/master/LICENSE" target="_blank" rel="noopener">Apache License 2.0</a> on <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub</a>.</p>
           </details>
         </div>
       </div>
@@ -558,20 +307,17 @@ mapping:
   <footer class="footer">
     <div class="container">
       <div class="footer-inner">
-        <span>FacetDash · facetda.sh</span>
+        <span>FacetDash</span>
         <div class="footer-links">
           <a href="https://github.com/elioidema/facetdash/releases" target="_blank" rel="noopener">Releases</a>
           <a href="https://github.com/elioidema/facetdash" target="_blank" rel="noopener">GitHub</a>
           <a href="https://github.com/elioidema/facetdash#readme" target="_blank" rel="noopener">README</a>
           <a href="https://github.com/elioidema/facetdash/blob/master/MANIFESTO.md" target="_blank" rel="noopener">Manifesto</a>
-          <a href="#samples">Examples</a>
-          <a href="#quickstart">Quick start</a>
-          <a href="#faq">FAQ</a>
           <a href="nl/" lang="nl" hreflang="nl">Nederlands</a>
         </div>
       </div>
       <p class="trademark-note">
-        FacetDash is an independent open-source project built on Apache Solr. Apache, Apache Solr, and Apache ECharts are trademarks of the Apache Software Foundation.
+        Independent open-source project powered by Apache Solr. Apache, Apache Solr, and Apache ECharts are trademarks of the Apache Software Foundation.
       </p>
     </div>
   </footer>
